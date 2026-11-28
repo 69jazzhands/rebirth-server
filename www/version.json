@@ -1,6 +1,6 @@
 {
-"version": "0.9.11",
-"build": 202611281912,
+"version": "0.9.12",
+"build": 202611282048,
 "files": {
 "MODDING.md": [
 9109,
@@ -371,8 +371,8 @@
 "b1d4a9eb569f1c86dfc5c623c2c95fe0d37078d17f22e2e0ecebf1b941ef48d6"
 ],
 "index.html": [
-481556,
-"4e18c57b0c7deb9acd53d600c0ff9503d2706ccf7727a8e57e6428141206c5b2"
+481942,
+"3465d80bb566a89dad575dfa0d7ffe9c020d56faed464a21cf16aadf449d31f1"
 ],
 "lib/basis/basis_transcoder.js": [
 57529,
@@ -391,8 +391,8 @@
 "b1ca7c1ead75a70b9097fdeae5e8bd25d234011871a323e1ccaf8138d88f7bb5"
 ],
 "lib/rebirth-audio.js": [
-65732,
-"96fe854b7ff644ce3ff04c0c32b6f3bfb950f73b01258e125996ce24d0104256"
+67405,
+"fda6cbe84db128248515851b811d600d9d42848575774fa3f3ab791e76d9cb96"
 ],
 "lib/three-r187.js": [
 1023045,

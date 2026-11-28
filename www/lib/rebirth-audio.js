@@ -17,6 +17,9 @@
   var A = window.RebirthAudio = { ok: !!AC, ready: false, vol: { master: 0.9, music: 0.6, sfx: 0.9 } };
   if (!AC) { ['unlock', 'listener', 'play', 'engine', 'mood', 'stinger', 'volumes', 'tick', 'suspend'].forEach(function (k) { A[k] = function () {}; }); return; }
 
+  var PHONE = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // phones and tablets: a lighter sound engine
+  var CAP = PHONE ? 18 : 32;   // most one-shot sounds playing at once
+  var LITE = false;            // switched on by the watchdog in A.tick when the device's audio falls behind
   var ctx = null, out, master, sfxBus, musBus, ambBus, verb, verbIn, menuLP, NOISE, BROWN, voices = 0, zVoices = 0;
   try { var sv = JSON.parse(localStorage.getItem('rebirthVol') || 'null'); if (sv) for (var k in sv) A.vol[k] = +sv[k]; } catch (e) {}
 
@@ -40,7 +43,7 @@
     ambBus = ctx.createGain(); ambBus.gain.value = A.vol.sfx * 0.8; ambBus.connect(menuLP);
     musBus = ctx.createGain(); musBus.gain.value = A.vol.music; musBus.connect(menuLP);
     // one shared reverb: the empty city
-    verb = ctx.createConvolver(); verb.buffer = impulse(2.6, 2.4); verbIn = ctx.createGain(); verbIn.gain.value = 1;
+    verb = ctx.createConvolver(); verb.buffer = impulse(PHONE ? 1.5 : 2.4, 2.4); verbIn = ctx.createGain(); verbIn.gain.value = 1;
     verbIn.connect(verb); var vOut = ctx.createGain(); vOut.gain.value = 0.55; verb.connect(vOut); vOut.connect(menuLP);
     ambience.start(); music.build();
     A._dbg = { master: master, names: Object.keys(S), music: music, amb: ambience };
@@ -69,7 +72,7 @@
     for (var k in v) A.vol[k] = Math.max(0, Math.min(1, +v[k]));
     try { localStorage.setItem('rebirthVol', JSON.stringify(A.vol)); } catch (e) {}
     if (!ctx) return; var t = ctx.currentTime;
-    master.gain.setTargetAtTime(A.vol.master, t, 0.05); sfxBus.gain.setTargetAtTime(A.vol.sfx, t, 0.05);
+    master.gain.setTargetAtTime(A.vol.master, t, 0.05); sfxBus.gain.setTargetAtTime(A.vol.sfx, t, 0.05); musBus.gain._g = undefined;
     ambBus.gain.setTargetAtTime(A.vol.sfx * 0.8, t, 0.05); musBus.gain.setTargetAtTime(A.vol.music, t, 0.05); if (A._radioBus) A._radioBus.gain.setTargetAtTime(A.vol.radio, t, 0.05);
   };
 
@@ -77,7 +80,7 @@
   var LP = { x: 0, y: 1.6, z: 0 };
   A.listener = function (x, y, z, fx, fy, fz) {
     LP.x = x; LP.y = y; LP.z = z; if (!ctx) return; var L = ctx.listener, t = ctx.currentTime;
-    if (L.positionX) { L.positionX.setValueAtTime(x, t); L.positionY.setValueAtTime(y, t); L.positionZ.setValueAtTime(z, t); L.forwardX.setValueAtTime(fx, t); L.forwardY.setValueAtTime(fy, t); L.forwardZ.setValueAtTime(fz, t); L.upX.setValueAtTime(0, t); L.upY.setValueAtTime(1, t); L.upZ.setValueAtTime(0, t); }
+    if (L.positionX) { L.positionX.value = x; L.positionY.value = y; L.positionZ.value = z; L.forwardX.value = fx; L.forwardY.value = fy; L.forwardZ.value = fz; L.upY.value = 1; }
     else { L.setPosition(x, y, z); L.setOrientation(fx, fy, fz, 0, 1, 0); }
   };
   // the end of every sound's chain: in your head (2D) or placed in the world, muffled through walls
@@ -104,8 +107,9 @@
   function env(t, a, peak, dec, hold) { var g = ctx.createGain(), p = g.gain; p.setValueAtTime(0.0001, t); p.linearRampToValueAtTime(peak, t + a); if (hold) p.setValueAtTime(peak, t + a + hold); p.exponentialRampToValueAtTime(0.0001, t + a + (hold || 0) + dec); return g; }
   function chain() { for (var i = 0; i < arguments.length - 1; i++) arguments[i].connect(arguments[i + 1]); return arguments[arguments.length - 1]; }
   var curves = {};
-  function shaper(k) { if (!curves[k]) { var n = 1024, c = new Float32Array(n); for (var i = 0; i < n; i++) { var x = i / (n - 1) * 2 - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } curves[k] = c; } var w = ctx.createWaveShaper(); w.curve = curves[k]; w.oversample = '2x'; return w; }
+  function shaper(k) { if (!curves[k]) { var n = 1024, c = new Float32Array(n); for (var i = 0; i < n; i++) { var x = i / (n - 1) * 2 - 1; c[i] = (1 + k) * x / (1 + k * Math.abs(x)); } curves[k] = c; } var w = ctx.createWaveShaper(); w.curve = curves[k]; w.oversample = PHONE ? 'none' : '2x'; return w; }
   function sum() { return ctx.createGain(); }
+  function glide(p, v, tc) { if (p._g !== undefined && Math.abs(p._g - v) <= Math.max(0.002, Math.abs(v) * 0.01)) return; p._g = v; p.setTargetAtTime(v, ctx.currentTime, tc); }
 
   // a burst of filtered noise: clicks, cracks, thuds, whooshes
   function burst(t, o) {
@@ -134,7 +138,7 @@
     var dist = shaper(o.grit || 2), pre = ctx.createGain(); pre.gain.value = 0.9; chain(src, pre, dist);
     var e = env(t, o.a || 0.06, o.g || 0.5, Math.max(0.05, dur - (o.a || 0.06) - (o.hold || 0)), o.hold || 0);
     var F = VOW[o.v || 'uh'];
-    F.forEach(function (fr, i) { var bp = filt('bandpass', fr * (o.fs || 1), i ? 7 : 5), gg = ctx.createGain(); gg.gain.value = [1, 0.6, 0.3][i]; chain(dist, bp, gg, e); });
+    (PHONE ? F.slice(0, 2) : F).forEach(function (fr, i) { var bp = filt('bandpass', fr * (o.fs || 1), i ? 7 : 5), gg = ctx.createGain(); gg.gain.value = [1, 0.6, 0.3][i]; chain(dist, bp, gg, e); });
     if (o.breath) { var br = noise(t, dur), bf = filt('bandpass', 1400 * (o.fs || 1), 0.8), bg = ctx.createGain(); bg.gain.value = o.breath; chain(br, bf, bg, e); }
     e.connect(out); return out;
   }
@@ -284,8 +288,8 @@
     opts = opts || {};
     var d = dist(pos);
     if (d > (opts.range || 90)) return;
-    if (voices > 40 && d > 12) return;                         // too busy: drop far sounds first
-    var isZ = ZONE[name]; if (isZ && zVoices >= 7 && name === 'z_idle') return;
+    if (pos && voices >= (LITE ? 10 : CAP) && d > 5) return;                 // too busy: drop sounds that aren't right next to you
+    var isZ = ZONE[name]; if (isZ && (zVoices >= (LITE ? 3 : PHONE ? 5 : 8) || (zVoices >= (PHONE ? 3 : 5) && name !== 'z_death' && d > 4))) return;
     var t = ctx.currentTime + (opts.delay || 0) + (pos && opts.sonic ? d / 343 : 0);
     var node; try { node = S[name](t, opts); } catch (e) { return; }
     if (!node) return;
@@ -320,8 +324,8 @@
     }
     var s = Math.abs(speed), gear = Math.min(4, Math.floor(s / 6)), inG = (s - gear * 6) / 6, rpm = 0.18 + 0.75 * (gear >= 4 ? Math.min(1, s / 30) : inG) + 0.05 * gear;
     var f = 26 + rpm * 75;
-    eng.o1.frequency.setTargetAtTime(f, t, 0.08); eng.o2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
-    eng.lp.frequency.setTargetAtTime(280 + rpm * 1400, t, 0.1); eng.rg.gain.setTargetAtTime(Math.min(0.5, s / 40), t, 0.2);
+    glide(eng.o1.frequency, f, 0.08); glide(eng.o2.frequency, f * 0.5, 0.08);
+    glide(eng.lp.frequency, 280 + rpm * 1400, 0.1); glide(eng.rg.gain, Math.min(0.5, s / 40), 0.2);
   };
 
   /* ---------- ambience: wind, the dead city, distant trouble ---------- */
@@ -341,11 +345,11 @@
     },
     update: function (dt, m) {
       var t = ctx.currentTime, inside = m.inside, quiet = m.level >= 2 ? 0.35 : m.level === 1 ? 0.7 : 1;
-      this.windLP.frequency.setTargetAtTime(inside ? 500 : 20000, t, 0.4);
-      this.bed.gain.setTargetAtTime((inside ? 0.6 : 1) * (m.level >= 2 ? 0.55 : 1), t, 1.2);   // the city goes quiet when you're hunted
-      this.bugs.gain.setTargetAtTime(inside || m.near < 14 || m.level >= 1 ? 0 : 0.5, t, m.near < 14 ? 0.3 : 3);
+      glide(this.windLP.frequency, inside ? 500 : 20000, 0.4);
+      glide(this.bed.gain, (inside ? 0.6 : 1) * (m.level >= 2 ? 0.55 : 1), 1.2);   // the city goes quiet when you're hunted
+      var bugOn = !(inside || m.near < 14 || m.level >= 1); glide(this.bugs.gain, bugOn ? 0.5 : 0, m.near < 14 ? 0.3 : 3);
       this.bugT -= dt;
-      if (this.bugT <= 0) { this.bugT = R(0.4, 1.4); var f = R(4000, 4800), n = 3 + Math.floor(Math.random() * 4); for (var i = 0; i < n; i++) { var o = osc('sine', f, t + i * 0.055, 0.04), e = env(t + i * 0.055, 0.004, 0.02, 0.03); o.connect(e); e.connect(this.bugs); } }
+      if (this.bugT <= 0 && bugOn) { this.bugT = R(0.4, 1.4); var f = R(4000, 4800), n = 3 + Math.floor(Math.random() * 4); for (var i = 0; i < n; i++) { var o = osc('sine', f, t + i * 0.055, 0.04), e = env(t + i * 0.055, 0.004, 0.02, 0.03); o.connect(e); e.connect(this.bugs); } }
       this.evT -= dt;
       if (this.evT <= 0 && !m.menu) {
         this.evT = R(7, 20);
@@ -383,28 +387,36 @@
       this.nextPluck = 2; this.beat = 0; this.nextBeat = 0; this.screechT = 4; this.riseT = 0; this.falseT = R(60, 140); this.heartT = 0; this.breathT = 0;
       this.built = true;
     },
-    // the sustained layers start the first time they're needed and then keep running quietly
+    // the sustained layers start when they're needed and stop after staying silent (see prune)
+    nodes: {}, quiet: {},
     ensure: function (n) {
-      var t = ctx.currentTime, L = this.L;
+      var t = ctx.currentTime, L = this.L, self = this;
+      function o(layer, type, f) { var x = osc(type, f, t, 1e6); (self.nodes[layer] = self.nodes[layer] || []).push(x); return x; }
       if (n >= 1 && !this.drone) {
-        var dg = ctx.createGain(); dg.gain.value = 0.22; var lp = filt('lowpass', 380, 2); var lfo = osc('sine', 0.06, t, 1e6), lg = ctx.createGain(); lg.gain.value = 220; lfo.connect(lg); lg.connect(lp.frequency);
-        [NOTE.D2, NOTE.D2 * 1.006, NOTE.A2 * 0.997, NOTE.D3 * 1.003].forEach(function (f) { osc('sawtooth', f, t, 1e6).connect(lp); });
+        var dg = ctx.createGain(); dg.gain.value = 0.24; var lp = filt('lowpass', 380, 2), lg = ctx.createGain(); lg.gain.value = 220; o(1, 'sine', 0.06).connect(lg); lg.connect(lp.frequency);
+        [NOTE.D2, NOTE.D2 * 1.006, NOTE.A2 * 0.997].forEach(function (f) { o(1, 'sawtooth', f).connect(lp); });
         chain(lp, dg, L[1]);
-        var cg = ctx.createGain(); cg.gain.value = 0.035; [1174.66, 1244.51, 1318.51].forEach(function (f, i) { var o = osc('triangle', f, t, 1e6), g = ctx.createGain(); g.gain.value = 0; var l = osc('sine', 0.05 + i * 0.031, t, 1e6), lgg = ctx.createGain(); lgg.gain.value = 0.5; l.connect(lgg); lgg.connect(g.gain); o.connect(g); g.connect(cg); });
+        var cg = ctx.createGain(); cg.gain.value = 0.03; var sw = ctx.createGain(); sw.gain.value = 0.5; var sl = ctx.createGain(); sl.gain.value = 0.5; o(1, 'sine', 0.05).connect(sl); sl.connect(sw.gain);
+        o(1, 'triangle', 1174.66).connect(cg); o(1, 'triangle', 1244.51).connect(sw); sw.connect(cg);
         cg.connect(L[1]); this.drone = true;
       }
       if (n >= 2 && !this.strings) {
-        var sg = ctx.createGain(); sg.gain.value = 0; var trem = osc('sine', 11, t, 1e6), tg = ctx.createGain(); tg.gain.value = 0.05; trem.connect(tg); tg.connect(sg.gain);
-        var bp = filt('bandpass', 1900, 0.7); [NOTE.A3, NOTE.Bb3, NOTE.D4, NOTE.Eb4].forEach(function (f, i) { var o = osc('sawtooth', f * (1 + (i - 1.5) * 0.002), t, 1e6); o.connect(bp); });
+        var sg = ctx.createGain(); sg.gain.value = 0; var tg = ctx.createGain(); tg.gain.value = 0.06; o(2, 'sine', 11).connect(tg); tg.connect(sg.gain);
+        var bp = filt('bandpass', 1900, 0.7); [NOTE.A3, NOTE.Bb3, NOTE.Eb4].forEach(function (f, i) { o(2, 'sawtooth', f * (1 + (i - 1) * 0.002)).connect(bp); });
         chain(bp, sg, L[2]);
-        this.riser = osc('sawtooth', NOTE.D4, t, 1e6); var rg = ctx.createGain(); rg.gain.value = 0.02; var rf = filt('bandpass', 2200, 1); chain(this.riser, rf, rg, L[2]);
+        this.riser = o(2, 'sawtooth', NOTE.D4); this.riseT = 0; var rg = ctx.createGain(); rg.gain.value = 0.02; var rf = filt('bandpass', 2200, 1); chain(this.riser, rf, rg, L[2]);
         this.strings = true;
       }
       if (n >= 3 && !this.cluster) {
-        var cl = ctx.createGain(); cl.gain.value = 0.05; var clf = filt('lowpass', 2400); var ds = shaper(5);
-        [NOTE.D3, NOTE.Eb4 / 2, NOTE.E3, NOTE.F3, NOTE.G3 * 0.944, NOTE.G3].forEach(function (f) { osc('sawtooth', f, t, 1e6).connect(ds); });
+        var cl = ctx.createGain(); cl.gain.value = 0.06; var clf = filt('lowpass', 2400); var ds = shaper(5);
+        [NOTE.D3, NOTE.E3, NOTE.F3, NOTE.G3 * 0.944].forEach(function (f) { o(3, 'sawtooth', f).connect(ds); });
         chain(ds, clf, cl, L[3]); this.cluster = true;
       }
+    },
+    prune: function (li) {
+      var ns = this.nodes[li]; if (!ns || !ns.length) return;
+      ns.forEach(function (x) { try { x.stop(); x.disconnect(); } catch (e) {} }); this.nodes[li] = []; this.quiet[li] = 0;
+      if (li === 1) this.drone = false; if (li === 2) { this.strings = false; this.riser = null; } if (li === 3) this.cluster = false;
     },
     update: function (dt, m) {
       var t = ctx.currentTime, L = this.L, lv = m.safe ? 0 : m.level;
@@ -412,10 +424,12 @@
       if (lv > this.level) { this.level = lv; this.lvT = 0; if (lv >= 2 && this.lastSting < t - 25) { A.stinger(lv === 3 ? 1 : 0.7); } }
       else if (lv < this.level) { this.lvT += dt; if (this.lvT > (this.level >= 2 ? 6 : 10)) { this.level--; this.lvT = 0; } }
       else this.lvT = 0;
-      this.ensure(this.level);
-      var target = [[1, 0, 0, 0], [0.4, 1, 0, 0], [0.12, 0.75, 1, 0], [0, 0.55, 0.85, 1]][this.level];
+      this.ensure(LITE ? Math.min(2, this.level) : this.level);
+      var target = [[1, 0, 0, 0], [0.4, 1, 0, 0], [0.12, 0.75, 1, 0], LITE ? [0, 0.8, 1, 0] : [0, 0.55, 0.85, 1]][this.level];
       if (m.safe) target = [1, 0, 0, 0];
-      for (var i = 0; i < 4; i++) { var up = target[i] > L[i].gain.value; L[i].gain.setTargetAtTime(target[i] * (i === 0 ? 0.9 : 1), t, up ? 0.5 : 3.5); }
+      for (var i = 0; i < 4; i++) { var up = target[i] > L[i].gain.value; glide(L[i].gain, target[i] * (i === 0 ? 0.9 : 1), up ? 0.5 : 3.5); }
+      // a layer that has been silent for a while stops its synths entirely (they cost the same playing silence)
+      for (var li = 1; li < 4; li++) { if (target[li] === 0 && L[li].gain.value < 0.01) { this.quiet[li] = (this.quiet[li] || 0) + dt; if (this.quiet[li] > 6) this.prune(li); } else this.quiet[li] = 0; }
       // calm: the lonely theme, a few notes then a long silence
       this.nextPluck -= dt;
       if (this.nextPluck <= 0) {
@@ -432,12 +446,12 @@
         var b = this.beat++ % 8;
         if (b % 2 === 0) { var p = thump(t, swarm ? 62 : 78, 40, 0.22, b === 0 ? 0.45 : 0.28); p.connect(L[2]); }
         if (swarm && (b === 0 || b === 3 || b === 6)) { var d1 = thump(t, 58, 30, 0.5, 0.9); d1.connect(L[3]); burst(t, { type: 'lowpass', f: 700, dur: 0.25, g: 0.5 }).connect(L[3]); }
-        if (swarm && b % 2 === 1) burst(t, { type: 'highpass', f: 6000, dur: 0.03, g: 0.08 }).connect(L[3]);
+        if (swarm && !LITE && !PHONE && b % 2 === 1) burst(t, { type: 'highpass', f: 6000, dur: 0.03, g: 0.08 }).connect(L[3]);
       }
       // hunted: dissonance climbing (restarts every 18 s, like a staircase that never ends)
       if (this.riser) { this.riseT -= dt; if (this.riseT <= 0) { this.riseT = 18; this.riser.frequency.cancelScheduledValues(t); this.riser.frequency.setValueAtTime(NOTE.D4, t); this.riser.frequency.exponentialRampToValueAtTime(NOTE.D5 * 1.06, t + 18); } }
       // swarm: metal screeches
-      if (this.level === 3) { this.screechT -= dt; if (this.screechT <= 0) { this.screechT = R(3, 7); var c = osc('sawtooth', R(1200, 1900), t, 1.6), mo = osc('sine', R(600, 900), t, 1.6), mg = ctx.createGain(); mg.gain.setValueAtTime(400, t); mg.gain.linearRampToValueAtTime(1800, t + 1.4); mo.connect(mg); mg.connect(c.frequency); var e = env(t, 0.2, 0.05, 1.2), f = filt('bandpass', 2500, 2); chain(c, f, e, L[3]); } }
+      if (this.level === 3 && !LITE) { this.screechT -= dt; if (this.screechT <= 0) { this.screechT = R(3, 7); var c = osc('sawtooth', R(1200, 1900), t, 1.6), mo = osc('sine', R(600, 900), t, 1.6), mg = ctx.createGain(); mg.gain.setValueAtTime(400, t); mg.gain.linearRampToValueAtTime(1800, t + 1.4); mo.connect(mg); mg.connect(c.frequency); var e = env(t, 0.2, 0.05, 1.2), f = filt('bandpass', 2500, 2); chain(c, f, e, L[3]); } }
       // uneasy: rare false alarms, so the quiet never feels safe
       if (this.level === 1) { this.falseT -= dt; if (this.falseT <= 0) { this.falseT = R(70, 160); if (Math.random() < 0.4) A.stinger(0.35); } }
       // your body: heartbeat when hurt or hunted, heavy breathing when out of breath
@@ -611,10 +625,10 @@
     var s = st(); if (!radio.on || !s || !rIn) return;
     if (s.kind === 'numbers' && radio.hold) { if (!rSpeaking) rGap = 1; }
     if (s.kind === 'numbers') {
-      rStatic.gain.setTargetAtTime(((1 - (s.signal || 0.8)) * 0.16 + 0.012) * (1 - 0.85 * radio.homing), ctx.currentTime, 0.3);
+      glide(rStatic.gain, ((1 - (s.signal || 0.8)) * 0.16 + 0.012) * (1 - 0.85 * radio.homing), 0.3);
       if (radio.homing > 0.02) { pingT -= dt; if (pingT <= 0) { pingT = 1.8 - 1.55 * radio.homing; var po = osc('sine', 1480, ctx.currentTime, 0.12), pe = env(ctx.currentTime, 0.004, 0.05 + 0.12 * radio.homing, 0.1); po.connect(pe); pe.connect(rIn); } }
     }
-    rOut.gain.setTargetAtTime(radio.car ? 1 : 0.8, ctx.currentTime, 0.2);
+    glide(rOut.gain, radio.car ? 1 : 0.8, 0.2);
     var t = ctx.currentTime;
     if (rCrackle && Math.random() < dt * 6) burst(t, { type: 'highpass', f: 2500, dur: 0.004, g: rCrackle.k * 3 }).connect(rIn);
     if (s.kind === 'music') {
@@ -688,12 +702,20 @@
   /* ---------- per-frame: music, ambience, menus ---------- */
   var mood = { level: 0, safe: false, menu: false, inside: false, hp: 1, tired: false, near: 99 };
   A.mood = function (level, o) { mood.level = level; for (var k in o) mood[k] = o[k]; };
+  // watchdog: if the audio clock falls behind real time, the device can't keep up, so go lighter
+  var wd0 = null;
   A.tick = function (dt) {
-    if (!ctx || ctx.state !== 'running') return;
-    var t = ctx.currentTime;
-    menuLP.frequency.setTargetAtTime(mood.menu ? 900 : 20000, t, 0.12);
+    if (!ctx || ctx.state !== 'running') { wd0 = null; return; }
+    var t = ctx.currentTime, now = performance.now() / 1000;
+    if (!wd0) wd0 = { a: t, w: now, bad: 0 };
+    else if (now - wd0.w > 3) {
+      var ratio = (t - wd0.a) / (now - wd0.w);
+      if (ratio > 0.2 && ratio < 0.96) { wd0.bad++; if (wd0.bad >= 2 && !LITE) { LITE = true; A.lite = true; if (music.prune) music.prune(3); } } else wd0.bad = 0;
+      wd0 = { a: t, w: now, bad: wd0.bad };
+    }
+    glide(menuLP.frequency, mood.menu ? 900 : 20000, 0.12);
     try { ambience.update(dt, mood); music.update(dt, mood); } catch (e) {}
     try { if (radio.on) radio.update(dt); } catch (e) { A._radioErr = String(e && e.stack || e); }
-    musBus.gain.setTargetAtTime(A.vol.music * (radio.on ? 0.35 : 1), t, 0.4);
+    glide(musBus.gain, A.vol.music * (radio.on ? 0.35 : 1), 0.4);
   };
 })();

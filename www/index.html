@@ -5530,7 +5530,9 @@ Rebirth.start(function () {
       AU.carV = drive.v || 0;
     } else { if (AU.inCar) { AU.inCar = false; SND.play('door'); } SND.engine(false); AU.carV = 0; }
     // zombies: groans while they wander, a call when they notice you, attacks, deaths, heavy Brute steps
-    var vocal = 0;
+    var vocal = 0, steps = 0, near = [];
+    zombies.forEach(function (z) { if (!z.dead) near.push([wdist(z.x, z.z, P.x, P.z), z]); });
+    near.sort(function (a, b) { return a[0] - b[0]; }); var close = new Set(near.slice(0, 6).map(function (n) { return n[1]; }));
     zombies.forEach(function (z) {
       var d = wdist(z.x, z.z, P.x, P.z); if (d > 70) return;
       var st = AU.zs.get(z); if (!st) { st = { idle: rnd(1, 8), aw: z.aw || 0, lunge: 0, dead: z.dead, step: 0, ring: 0, x: z.x, z: z.z }; AU.zs.set(z, st); }
@@ -5539,12 +5541,12 @@ Rebirth.start(function () {
       var aw = z.aw === undefined ? (d < 14 ? 1 : 0) : z.aw;
       if (aw >= AW_CHASE && st.aw < AW_SUS + 0.05 && !(k === 'stalker' && z.hidden && d > 6)) { sfx('z_alert', z.x, z.z, { kind: k === 'screamer' ? 'walker' : k }); if (k === 'brute' && d < 18) SND.stinger(0.6); }
       st.aw = aw;
-      var lg = z.lunge || 0; if (lg > 0.9 && st.lunge < 0.5) sfx('z_attack', z.x, z.z, { kind: k }); st.lunge = lg;
+      var lg = z.lunge || 0; if (lg > 0.9 && st.lunge < 0.5 && close.has(z) && time - (AU.atkT || 0) > 0.3) { AU.atkT = time; sfx('z_attack', z.x, z.z, { kind: k }); } st.lunge = lg;
       var rg = z.ring || 0; if (rg > 0.3 && st.ring <= 0.3) { sfx('z_alert', z.x, z.z, { kind: 'screamer', range: 120, vol: 1.2 }); if (d < 30) SND.stinger(0.8); } st.ring = rg;
       st.idle -= dt;
-      if (st.idle <= 0 && d < 45) { st.idle = k === 'stalker' ? rnd(1.5, 4) : rnd(4, 11) * (aw >= AW_CHASE ? 0.5 : 1); if (vocal < 6 && !(k === 'stalker' && d > 16)) { vocal++; sfx('z_idle', z.x, z.z, { kind: k, vol: k === 'stalker' ? 0.8 : 0.9 }); } }
+      if (st.idle <= 0 && d < 40 && close.has(z)) { st.idle = k === 'stalker' ? rnd(1.5, 4) : rnd(4, 11) * (aw >= AW_CHASE ? 0.5 : 1); if (vocal < 6 && !(k === 'stalker' && d > 16)) { vocal++; if (vocal <= 3) sfx('z_idle', z.x, z.z, { kind: k, vol: k === 'stalker' ? 0.8 : 0.9 }); } }
       var moved = Math.hypot(z.x - st.x, z.z - st.z); st.x = z.x; st.z = z.z;
-      if ((k === 'brute' && d < 30) || (k === 'runner' && d < 16)) { st.step += moved; var stride = k === 'brute' ? 1.6 : 1.1; if (st.step > stride) { st.step = 0; sfx('z_step', z.x, z.z, { kind: k, vol: k === 'brute' ? 1 : 0.6, y: groundY(z.x, z.z) + 0.1 }); } }
+      if (((k === 'brute' && d < 30) || (k === 'runner' && d < 16)) && close.has(z) && steps < 2) { steps++; st.step += moved; var stride = k === 'brute' ? 1.7 : 1.8; if (st.step > stride) { st.step = 0; sfx('z_step', z.x, z.z, { kind: k, vol: k === 'brute' ? 1 : 0.6, y: groundY(z.x, z.z) + 0.1 }); } }
     });
   }
   var camDir2 = new T.Vector3();
