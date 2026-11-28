@@ -104,6 +104,49 @@
   #rInfo small { display: block; font-size: 11px; color: #c9c5b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #rSub { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); width: min(560px, 60vw); text-align: center; font-size: 13px; line-height: 1.35; color: #e8e4d8; text-shadow: 0 1px 3px #000, 0 0 8px #000; pointer-events: none; z-index: 3; opacity: 0; transition: opacity .4s; }
   #rSub b { color: #f2c14e; font-weight: 600; }
+
+  /* ---- title screen and main menu ---- */
+  body.pregame #cross, body.pregame #ret, body.pregame #hud, body.pregame #msg, body.pregame #gps, body.pregame #mini, body.pregame #hint, body.pregame #stick,
+  body.pregame .btn, body.pregame .tbtn, body.pregame #wheelBtn, body.pregame #useBtn, body.pregame #wheel, body.pregame #stealth, body.pregame #infTag, body.pregame #prompt,
+  body.pregame #hpTag, body.pregame #hpFix, body.pregame #radio, body.pregame #rSub, body.pregame .ptag { visibility: hidden !important; }
+  #title, #mainMenu { position: fixed; inset: 0; z-index: 30; display: none; color: #e8e4d8; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  #title { display: flex; align-items: center; justify-content: center; text-align: center; cursor: pointer;
+    background: radial-gradient(ellipse at 50% 45%, #00000022 0%, #000000aa 60%, #000000ee 100%); }
+  #title .tt-wrap { padding: 24px; }
+  #title .tt-kicker { font-size: 12px; letter-spacing: .5em; color: #c9c5b8aa; margin-bottom: 6px; }
+  #title .tt-logo { margin: 0; font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: clamp(56px, 13vw, 148px); letter-spacing: .14em; line-height: 1;
+    color: #efe7d6; text-shadow: 0 0 22px #b0201488, 0 0 60px #6a0c0866, 0 3px 0 #000; animation: ttFlick 7s infinite; padding-left: .14em; }
+  #title .tt-rule { width: min(420px, 60vw); height: 1px; margin: 14px auto 12px; background: linear-gradient(90deg, transparent, #b02014, transparent); }
+  #title .tt-tag { font-size: clamp(13px, 2vw, 16px); color: #c9c5b8; font-style: italic; }
+  #title .tt-press { margin-top: clamp(28px, 7vh, 64px); font-size: 14px; font-weight: 700; letter-spacing: .32em; color: #f2c14e; animation: ttBlink 1.8s ease-in-out infinite; }
+  #title .tt-press.wait { color: #c9c5b8; animation: none; letter-spacing: .2em; font-weight: 500; }
+  #title .tt-foot { position: absolute; bottom: 12px; right: 16px; font-size: 11px; color: #c9c5b866; letter-spacing: .1em; }
+  @keyframes ttBlink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+  @keyframes ttFlick { 0%, 93%, 100% { opacity: 1; } 94% { opacity: .55; } 95% { opacity: 1; } 97% { opacity: .7; } }
+  #mainMenu { flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 18px; box-sizing: border-box; overflow-y: auto;
+    background: linear-gradient(180deg, #000000cc 0%, #00000099 40%, #000000dd 100%); }
+  #mainMenu.on { display: flex; }
+  #mainMenu .mm-head { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: clamp(30px, 5vw, 46px); letter-spacing: .14em; color: #efe7d6; text-shadow: 0 0 18px #b0201488; padding-left: .14em; }
+  #mainMenu .mm-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; max-width: 980px; }
+  #mainMenu .mm-item { flex: 1 1 260px; max-width: 320px; text-align: left; background: #12161499; border: 1px solid #e8e4d833; border-radius: 12px; padding: 16px 16px 14px; color: #e8e4d8;
+    cursor: pointer; display: flex; flex-direction: column; gap: 6px; position: relative; transition: transform .15s, border-color .15s, background .15s; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); font: inherit; }
+  #mainMenu .mm-item:hover, #mainMenu .mm-item:focus-visible, #mainMenu .mm-item.padfocus { transform: translateY(-3px); border-color: #f2c14e; background: #1c211ecc; outline: none; }
+  #mainMenu .mm-item .mm-tag { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: #f2c14e; font-weight: 700; }
+  #mainMenu .mm-item b { font-family: Georgia, 'Times New Roman', serif; font-size: 26px; letter-spacing: .04em; color: #efe7d6; }
+  #mainMenu .mm-item small { font-size: 13px; line-height: 1.45; color: #c9c5b8; }
+  #mainMenu .mm-item .mm-go { margin-top: 6px; align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: .14em; padding: 7px 12px; border-radius: 8px; background: #b02014; color: #fff; }
+  #mainMenu .mm-item.soon .mm-go { background: #2c3a31; color: #c9c5b8; }
+  #mainMenu .mm-item.soon { opacity: .86; }
+  #mainMenu .mm-item.shake { animation: mmShake .35s; }
+  @keyframes mmShake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+  #mainMenu .mm-foot { display: flex; gap: 14px; align-items: center; font-size: 12px; color: #c9c5b899; }
+  #mainMenu .mm-foot button { background: transparent; color: #c9c5b8; border: 1px solid #e8e4d844; border-radius: 8px; padding: 7px 14px; font: inherit; font-size: 13px; cursor: pointer; }
+  #mainMenu .mm-note { min-height: 18px; font-size: 13px; color: #f2c14e; text-align: center; }
+  body.short #mainMenu { justify-content: flex-start; gap: 8px; padding-top: 10px; }
+  body.short #mainMenu .mm-head { font-size: 26px; }
+  body.short #mainMenu .mm-item { padding: 11px 12px 10px; gap: 4px; flex-basis: 220px; }
+  body.short #mainMenu .mm-item b { font-size: 21px; }
+  body.short #mainMenu .mm-item small { font-size: 12px; line-height: 1.35; }
   #srvNote { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 20; background: #000a; }
   #srvNote .card { max-width: 420px; margin: 16px; background: #e9e1c8; color: #2a2620; border-radius: 6px; padding: 18px 20px; font-family: 'Courier New', monospace; font-size: 14px; line-height: 1.5; box-shadow: 0 10px 40px #000; transform: rotate(-1deg); }
   #srvNote .card p { white-space: pre-line; margin: 0 0 12px; color: #2a2620; }
@@ -187,7 +230,7 @@
   button.main { width: 100%; margin-top: 10px; background: #f2c14e; color: #171b19; border: 0; border-radius: 8px; padding: 12px; font-size: 16px; font-weight: 700; }
 </style>
 </head>
-<body>
+<body class="pregame">
 <div id="view"></div>
 <div id="hurt"></div>
 <div id="post"></div>
@@ -231,8 +274,31 @@
 <div id="srvNote"><div class="card"><p id="srvText"></p><button id="srvOk">Close</button></div></div>
 <div id="radio"><button id="rPrev" aria-label="Previous station">&lsaquo;</button><div id="rInfo"><b id="rName"></b><small id="rNow"></small></div><button id="rNext" aria-label="Next station">&rsaquo;</button><button id="rOff">OFF</button></div>
 
-<div class="panel" id="intro" style="display:flex"><div class="card">
-  <h2>Rebirth: 3D test</h2>
+<div id="title" role="button" tabindex="0" aria-label="Press start">
+  <div class="tt-wrap">
+    <div class="tt-kicker">DENVER &middot; NIGHT ONE</div>
+    <h1 class="tt-logo">REBIRTH</h1>
+    <div class="tt-rule"></div>
+    <div class="tt-tag">The lab is gone. The dead are not.</div>
+    <div class="tt-press wait" id="ttPress">Loading the city&hellip;</div>
+  </div>
+  <div class="tt-foot" id="ttVer"></div>
+</div>
+<div id="mainMenu" role="dialog" aria-label="Main menu">
+  <div class="mm-head">REBIRTH</div>
+  <div class="mm-list">
+    <button class="mm-item" id="mmStory"><span class="mm-tag">Story &middot; Co-op 1&ndash;8 players</span><b>Rebirth</b>
+      <small>An accident at a Denver lab let something out. Two doctors survived it: Taylor and Thompson. One of them wants a cure. Find them, rescue who you can, and learn which one to trust.</small><span class="mm-go">PLAY</span></button>
+    <button class="mm-item soon" id="mmLast"><span class="mm-tag">PvP &middot; 8 vs 8</span><b>Last Stand</b>
+      <small>Humans against the dead. The zombie team plays the special infected, and every human who falls turns. The humans win by reaching the inoculation and curing the horde.</small><span class="mm-go">COMING SOON</span></button>
+    <button class="mm-item soon" id="mmSiege"><span class="mm-tag">PvP &middot; 8 vs 8</span><b>Zombie Siege</b>
+      <small>Two teams of survivors fight over a supply drop while hordes attack both sides. The winners earn double money in the story for 24 hours.</small><span class="mm-go">COMING SOON</span></button>
+  </div>
+  <div class="mm-note" id="mmNote"></div>
+  <div class="mm-foot"><button id="mmBack">Back</button><span id="mmHint"></span></div>
+</div>
+<div class="panel" id="intro" style="display:none"><div class="card">
+  <h2>Rebirth: Night One</h2>
   <div id="installHint" style="display:none;margin:2px 0 10px;padding:8px 10px;border-radius:8px;background:#1d2a1f;border:1px solid #5fd07a55;font-size:13px;line-height:1.4;color:#dfe8d6"></div>
   <label for="mpName" style="font-size:13px;color:#a9a596">Your name (other players see it)</label>
   <input id="mpName" maxlength="18" autocomplete="off">
@@ -241,6 +307,7 @@
   <p id="mpStatus" style="font-size:13px;color:#9fe0b0;margin:0 0 6px">Looking for the multiplayer service...</p>
   <label style="display:flex;gap:8px;align-items:center;font-size:13px;color:#e0c07a;margin:0 0 8px"><input type="checkbox" id="sandbox0" style="width:18px;height:18px;accent-color:#e0c07a"> Sandbox: start with everything unlocked (for testing)</label>
   <button class="main" id="start">Start</button>
+  <button class="act" id="introBack" style="width:100%;margin-top:8px">Back to the menu</button>
   <p>Night has fallen on Denver. Fight the dead, loot, rescue survivors, and build a settlement. Tap a heading below to read how it works.</p>
   <details><summary>Art credits</summary><p>Full graphics use free CC0 (public-domain) scans found through BlenderKit: Asphalt and Junked Tire by PBRPX; Concrete Pavement, Red Bricks 02, Concrete Wall 009, Dirty Tiles, Rusty Metal 05, Cobblestone Street Night, Barrel 02, Trashbag and Metal Trash Can by Poly Haven; Nostalgic Damaged Wall Paint by Dmitriy Makarov; Lowpoly concrete barriers by SPLEEN.VISION Adam; EUR-Pallet by LensError Error. Characters and zombies: built with MakeHuman / MPFB and its CC0 asset packs (skins, clothes, hair), turned into zombies for Rebirth. Engine: three.js (MIT); texture compression: Basis Universal (Apache 2.0).</p></details>
   <details id="helpTouch"><summary>Touch controls (phone and tablet)</summary><p>Tap the round button at the top right for the menu wheel (inventory, skills, base, camera, flashlight and the game menu); you can also hold it, slide to an option and let go. The INTERACT button appears when there is something to use: a car, the trader, a forge or your settlement. Move with the joystick in the bottom-left corner; push it all the way out to sprint. CROUCH, next to the joystick, keeps you quiet and low. Drag anywhere else to look. FIRE shoots exactly where the dot points; headshots do double damage. To aim down the sights, double-tap the right half of the screen or tap AIM: the view zooms in, shots are tighter and you move slower. Do it again to stop aiming. RELOAD reloads before the magazine runs dry. With a melee weapon in hand, FIRE swings it at whatever is in front of you. The buttons next to FIRE switch guns and use a medkit. The top-right buttons switch the camera view and the flashlight and open SKILLS, BASE and INVENTORY. Your health bar floats above you in third person and sits under the map in first person. The city wraps around: walk or drive off one edge and you come back in on the other side. While any menu is open (inventory, trunk, trader, forge, skills, base or the game menu) a green bubble protects you: zombies already within 14 m disappear and come back 36 to 52 m away, nothing can hurt you, and any that come close are pushed out, until 1.5 seconds after you close it.</p></details>
@@ -5289,7 +5356,7 @@ Rebirth.start(function () {
   if (CONSOLE) setPadMode(true);
   function deadz(v) { return Math.abs(v) < 0.22 ? 0 : Math.max(-1, Math.min(1, (v - Math.sign(v) * 0.22) / 0.78)); }
   function openPanel() {
-    var ids = ['menuPanel', 'invPanel', 'shopPanel', 'skillsPanel', 'basePanel', 'srvNote', 'over', 'loadErr', 'intro'];
+    var ids = ['menuPanel', 'invPanel', 'shopPanel', 'skillsPanel', 'basePanel', 'srvNote', 'over', 'loadErr', 'mainMenu', 'intro'];
     for (var i = 0; i < ids.length; i++) { var el = document.getElementById(ids[i]); if (el && getComputedStyle(el).display !== 'none') return el; }
     return null;
   }
@@ -5387,6 +5454,7 @@ Rebirth.start(function () {
     pad.lx = ax(0); pad.ly = ax(1); pad.rx = ax(2); pad.ry = ax(3);
     pad.rt = B[7] ? B[7].value || (B[7].pressed ? 1 : 0) : 0; pad.lt = B[6] ? B[6].value || (B[6].pressed ? 1 : 0) : 0;
     if (anyBtn && (!pad.used || DEVICE !== 'pad')) { setPadMode(true); setDevice('pad'); }
+    if (titleOn()) { if (e[0] || e[9]) titleGo(); return; }
     var pn = openPanel();
     if (pn !== pad.panel) { pad.panel = pn; pad.focus = -1; Array.prototype.forEach.call(document.querySelectorAll('.padfocus'), function (b) { b.classList.remove('padfocus'); }); }
     if (pn) {
@@ -5399,7 +5467,7 @@ Rebirth.start(function () {
       if (Math.abs(pad.ly) > 0.6 && pad.navT <= 0) { moveFocus(pn, pad.ly > 0 ? 1 : -1); pad.navT = 0.22; }
       if (pad.ry) pn.scrollTop += pad.ry * 700 * dt;
       if (e[0]) { var bs = panelTargets(pn), tgt = pad.focus >= 0 && bs[pad.focus] ? bs[pad.focus] : bs[0]; if (tgt) { tgt.click(); var keep = pad.focus; setTimeout(function () { var nb = panelTargets(pn); if (nb[keep]) nb[keep].classList.add('padfocus'); }, 0); } }
-      if (e[1]) { var close = pn.querySelector('#closeShop, #closeSkills, #closeBase, #closeInv, #closeMenu'); if (close) { close.click(); pad.focus = -1; } }
+      if (e[1]) { var close = pn.querySelector('#closeShop, #closeSkills, #closeBase, #closeInv, #closeMenu, #mmBack, #introBack'); if (close) { close.click(); pad.focus = -1; } }
       return;
     }
     pad.focus = -1;
@@ -5459,7 +5527,8 @@ Rebirth.start(function () {
       if (running && (!paused || mpLive())) update(dt);
       netTick(dt);
       updatePrompt();
-      placeCamera();
+      placeCamera(); if (!running) { attractCamera(dt); titlePrompt(); }
+      if (document.body.classList.contains('pregame') === running) document.body.classList.toggle('pregame', !running);
       tracer.material.opacity = Math.max(0, tracer.material.opacity - dt * 14);
       muzzle.intensity = Math.max(0, muzzle.intensity - dt * 50);
       flicker.forEach(function (f) { var on = RNG() > 0.04; f.l.intensity = on ? 1.25 : 0.1; if (f.g) f.g.visible = on; });
@@ -5490,7 +5559,7 @@ Rebirth.start(function () {
   function zKind(z) { return z.ai || 'walker'; }
   function audioTick(dt) {
     var dir = camera.getWorldDirection(camDir2); SND.listener(camera.position.x, camera.position.y, camera.position.z, dir.x, dir.y, dir.z);
-    var menu = !running || paused || menuOpen() || !!openPanel();
+    var menu = running && (paused || menuOpen() || !!openPanel());
     // music + ambience follow the stealth indicator: hidden, heard, spotted, and a swarm when several hunt you at once
     var near = 99; zombies.forEach(function (z) { if (z.dead) return; var a = z.aw === undefined ? 1 : z.aw; if (a >= AW_SUS) near = Math.min(near, wdist(z.x, z.z, P.x, P.z)); });
     var lvl = !running ? 0 : STL.chase >= 3 || (STL.chase && time - (P.shotT || -9) < 4 && near < 18) ? 3 : STL.chase ? 2 : STL.sus ? 1 : 0;
@@ -5685,6 +5754,54 @@ Rebirth.start(function () {
     el.value = Math.round(((SND.vol || {})[v[1]] === undefined ? 0.8 : SND.vol[v[1]]) * 100); show();
     el.addEventListener('input', function () { var o = {}; o[v[1]] = el.value / 100; if (v[1] === 'radio' && SND.radio) SND.radio.volume(o.radio); else if (SND.volumes) SND.volumes(o); show(); });
   });
+
+  /* ---------------- title screen and main menu ---------------- */
+  var titleEl = document.getElementById('title'), mainMenuEl = document.getElementById('mainMenu');
+  function titleOn() { return titleEl.style.display !== 'none' && getComputedStyle(titleEl).display !== 'none'; }
+  function titlePrompt() {
+    var el = document.getElementById('ttPress'); if (!window.__ready) return;
+    var txt = DEVICE === 'pad' ? 'PRESS ' + (GL(9) || 'START').toUpperCase() : DEVICE === 'touch' ? 'TAP TO START' : 'PRESS ENTER OR CLICK';
+    if (el.textContent !== txt) { el.textContent = txt; el.classList.remove('wait'); }
+    var h = document.getElementById('mmHint'); if (h) h.textContent = DEVICE === 'pad' ? GL(0) + ' select · ' + GL(1) + ' back' : DEVICE === 'touch' ? '' : 'Arrow keys and Enter, or click · Esc to go back';
+  }
+  function titleGo() {
+    if (!window.__ready || !titleOn()) return;
+    try { if (SND.unlock) SND.unlock(); } catch (e) {}
+    SND.play('door', null, { vol: 0.6 }); setTimeout(function () { SND.stinger(0.35); }, 120);
+    titleEl.style.display = 'none'; mainMenuEl.classList.add('on'); mainMenuEl.style.display = '';
+    document.getElementById('mmNote').textContent = '';
+    setTimeout(function () { var f = document.getElementById('mmStory'); if (f && DEVICE !== 'touch') f.focus({ preventScroll: true }); }, 50);
+  }
+  function toTitle() { mainMenuEl.classList.remove('on'); document.getElementById('intro').style.display = 'none'; titleEl.style.display = 'flex'; titleEl.focus({ preventScroll: true }); }
+  function mmOpenStory() { SND.play('click'); mainMenuEl.classList.remove('on'); document.getElementById('intro').style.display = 'flex'; }
+  function mmSoon(id, name) {
+    var b = document.getElementById(id); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); SND.play('error');
+    document.getElementById('mmNote').textContent = name + ' is being built. Play the story for now; it will open here when it is ready.';
+  }
+  titleEl.addEventListener('click', titleGo);
+  titleEl.addEventListener('touchend', function (e) { e.preventDefault(); titleGo(); }, { passive: false });
+  window.addEventListener('keydown', function (e) {
+    if (titleOn()) { if (!e.repeat && (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key.length === 1)) { e.preventDefault(); titleGo(); } return; }
+    if (!mainMenuEl.classList.contains('on')) return;
+    var items = Array.prototype.slice.call(mainMenuEl.querySelectorAll('.mm-item')), i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1 + items.length) % items.length].focus(); }
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length].focus(); }
+    if (e.key === 'Escape') { e.preventDefault(); toTitle(); }
+  }, true);
+  document.getElementById('mmStory').addEventListener('click', mmOpenStory);
+  document.getElementById('mmLast').addEventListener('click', function () { mmSoon('mmLast', 'Last Stand'); });
+  document.getElementById('mmSiege').addEventListener('click', function () { mmSoon('mmSiege', 'Zombie Siege'); });
+  document.getElementById('mmBack').addEventListener('click', toTitle);
+  document.getElementById('introBack').addEventListener('click', function () { document.getElementById('intro').style.display = 'none'; mainMenuEl.classList.add('on'); });
+  try { fetch('version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) { if (v && v.version) document.getElementById('ttVer').textContent = 'v' + v.version; }).catch(function () {}); } catch (e) {}
+  // before you play, the camera drifts slowly over the street
+  var attractA = 0.6;
+  function attractCamera(dt) {
+    attractA += dt * 0.04;
+    var r = 16, cx = P.x + Math.sin(attractA) * r, cz = P.z + Math.cos(attractA) * r;
+    camera.position.set(cx, groundY(cx, cz) + 5.5 + Math.sin(attractA * 1.7) * 0.6, cz);
+    camera.lookAt(P.x, P.y + 1.4, P.z);
+  }
   // live game helpers for mods (Rebirth.game): read the player and zombies, show messages, spawn, give items
   Rebirth.game = {
     get player() { return P; }, get zombies() { return zombies; }, get time() { return time; }, get kills() { return kills; },
