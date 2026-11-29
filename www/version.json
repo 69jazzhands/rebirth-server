@@ -1,6 +1,6 @@
 {
-"version": "0.11.0",
-"build": 202611291443,
+"version": "0.12.0",
+"build": 202611292125,
 "files": {
 "MODDING.md": [
 9109,
@@ -302,6 +302,10 @@
 839,
 "4da2e6f94742f7da9eb453e8d8e095538ca6afcc8665080344f3842a5c897487"
 ],
+"content/items/containers.js": [
+3261,
+"6154ca53302dcbb57e15498ee82979edab2b0b95591521ec7f451ac6eac7632f"
+],
 "content/items/loot.js": [
 894,
 "daf78051382f381467ac879e83c4fe65786d6a34af538a87dfb0aa6c68a81e49"
@@ -379,8 +383,8 @@
 "b1d4a9eb569f1c86dfc5c623c2c95fe0d37078d17f22e2e0ecebf1b941ef48d6"
 ],
 "index.html": [
-568057,
-"f9495ecd84c873655bbe5ff262176ee16da29c96426b394147832b806da8f2c1"
+573606,
+"186c37daf522c31458949f7f27bf4cc32b1cd465ad3c22c32fb2065e43b9449b"
 ],
 "lib/basis/basis_transcoder.js": [
 57529,

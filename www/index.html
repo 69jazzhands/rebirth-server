@@ -50,6 +50,12 @@
   body:not(.kbm):not(.pad).playing #useBtn.show { display: flex; }
   #wheelBtn { right: 12px; top: 54px; width: 50px; height: 50px; border-radius: 50%; font-size: 20px; border-color: #e8e4d8aa; }
   #wheelBtn i { display: block; width: 18px; height: 2px; background: #e8e4d8; box-shadow: 0 -6px 0 #e8e4d8, 0 6px 0 #e8e4d8; }
+  #srch { position: absolute; left: 50%; top: 60%; transform: translateX(-50%); text-align: center; pointer-events: none; display: none; z-index: 6; }
+  #srch.show { display: block; }
+  #srchTxt { font: 600 13px system-ui, sans-serif; color: #e8e2d0; text-shadow: 0 1px 3px #000; letter-spacing: .04em; }
+  #srchBar { width: 160px; height: 6px; margin: 6px auto 0; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.25); border-radius: 4px; overflow: hidden; display: none; }
+  #srch.busy #srchBar { display: block; }
+  #srchBar i { display: block; height: 100%; width: 0; background: #d8b84a; }
   #useBtn { right: 30px; bottom: 140px; width: 76px; height: 76px; font-size: 12px; border-color: #8fd3e8; color: #bfeaf6; }
   #wheel { position: fixed; inset: 0; z-index: 20; background: radial-gradient(circle at 50% 50%, #0b0d0cd0 0, #0b0d0c90 60%, #0b0d0c40 100%); touch-action: none; }
   #wheel.open { display: block; }
@@ -250,6 +256,7 @@
 <div class="btn" id="crouchBtn">CROUCH</div>
 <div class="btn" id="wheelBtn" aria-label="Menu wheel"><i></i></div>
 <div class="btn" id="useBtn">USE</div>
+<div id="srch"><div id="srchTxt"></div><div id="srchBar"><i></i></div></div>
 <div id="wheel"></div>
 <div id="stealth"><div class="aw hidden"><svg viewBox="0 0 22 14"><path d="M1 7 Q11 -3 21 7 Q11 17 1 7 Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="11" cy="7" r="3" fill="currentColor"/></svg><span id="awTxt">Hidden</span></div><div class="nz"><small>Noise</small><i></i><i></i><i></i><i></i><i></i></div><div class="st"><i></i></div><div id="infTag"></div></div>
 <div id="prompt"></div>
@@ -309,6 +316,7 @@
   <button class="main" id="start">Start</button>
   <button class="act" id="introBack" style="width:100%;margin-top:8px">Back to the menu</button>
   <p>Night has fallen on Denver. Fight the dead, loot, rescue survivors, and build a settlement. Tap a heading below to read how it works.</p>
+  <details><summary>Searching for loot</summary><p>Every floor of a building has loot lying around, and what you find depends on the room: ammo in police armories, medkits in clinics and bathrooms, food in kitchens, vehicle parts in garages. Fridges, cabinets, lockers, desks, crates, counters, shelves, ovens, vending machines and workbenches can be searched: walk up to one and press E (or USE, or the A button). Searching takes a couple of seconds and makes a little noise (less when crouching), and taking damage or walking away stops it. A searched container is empty for about 15 minutes.</p></details>
   <details><summary>Buildings with floors</summary><p>About a hundred of downtown's real buildings can be entered: homes, offices, shops, clinics, police stations, garages, hotels, diners, churches and libraries, each with its own kind of rooms. Most have two to four floors joined by a stairwell (take the stairs at the landing; the floor you're on decides who can see and reach you). Zombies hear you through the floors and will find the stairs. The rooms are only built while someone is nearby, so the city stays light enough for phones.</p></details>
   <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). The world still wraps around at its edges.</p></details>
   <details><summary>Art credits</summary><p>Full graphics use free CC0 (public-domain) scans found through BlenderKit: Asphalt and Junked Tire by PBRPX; Concrete Pavement, Red Bricks 02, Concrete Wall 009, Dirty Tiles, Rusty Metal 05, Cobblestone Street Night, Barrel 02, Trashbag and Metal Trash Can by Poly Haven; Nostalgic Damaged Wall Paint by Dmitriy Makarov; Lowpoly concrete barriers by SPLEEN.VISION Adam; EUR-Pallet by LensError Error. Characters and zombies: built with MakeHuman / MPFB and its CC0 asset packs (skins, clothes, hair), turned into zombies for Rebirth. Engine: three.js (MIT); texture compression: Basis Universal (Apache 2.0).</p></details>
@@ -486,6 +494,7 @@ window.rebirthUpdateReady = function (version) {
 <script src="content/items/weapons.js"></script>
 <script src="content/items/shop.js"></script>
 <script src="content/items/loot.js"></script>
+<script src="content/items/containers.js"></script>
 <script src="content/zombies/types.js"></script>
 <script src="content/characters/characters.js"></script>
 <script src="content/world/streets.js"></script>
@@ -1217,7 +1226,9 @@ Rebirth.start(function () {
     function put(type, lx, lz, ry, tipped) {
       var F = FURN[type]; if (!F) return false; var fw = F.d[0], fd = tipped ? F.d[1] : F.d[2], rot = Math.abs(Math.sin(ry)) > 0.7; if (rot) { var t = fw; fw = fd; fd = t; }
       if (!fits(lx - fw / 2, lx + fw / 2, lz - fd / 2, lz + fd / 2)) return false;
-      placeFurnL(I, k, type, lx, lz, ry, tipped); taken.push({ x0: lx - fw / 2, x1: lx + fw / 2, z0: lz - fd / 2, z1: lz + fd / 2 }); return true;
+      placeFurnL(I, k, type, lx, lz, ry, tipped); taken.push({ x0: lx - fw / 2, x1: lx + fw / 2, z0: lz - fd / 2, z1: lz + fd / 2 });
+      if (CONT.types[type] && !tipped) { var cw = lw(I, lx, lz); I.conts.push({ I: I, k: k, x: cw[0], z: cw[1], type: type, room: kind, r: Math.max(fw, fd) / 2, key: I.seed + ':' + I.conts.length }); }
+      return true;
     }
     list.forEach(function (it) {
       var type = it[0], n = it[1], how = it[2], F = FURN[type]; if (!F) return;
@@ -1289,7 +1300,7 @@ Rebirth.start(function () {
       var ang = Math.atan2(FH, SL_RUN), c3 = lw(I, (Lj[0] + Lj[1]) / 2, (rz0 + rz1) / 2);
       stat(uvBox(SL_W, 0.15, Math.hypot(FH, SL_RUN), 2), concreteM, c3[0], base(j2) + FH / 2 - 0.25, c3[1], -ang * dirj, a, 0);
     }
-    I.rooms = []; I.rects = [];
+    I.rooms = []; I.rects = []; I.conts = [];
     for (var k = 0; k < n; k++) {
       var y0 = base(k), y1 = k === 0 && n === 1 ? I.g0 + tall : y0 + FH, ground = k === 0;
       // floor
@@ -1448,9 +1459,9 @@ Rebirth.start(function () {
   function freeSpot2(I, margin) {
     for (var t = 0; t < 40; t++) {
       var k = Math.floor(RNG() * I.floors), rooms = I.rooms[k] || []; if (!rooms.length) continue;
-      var R = pick(rooms), lx = rnd(R.x0 + 0.6, R.x1 - 0.6), lz = rnd(R.z0 + 0.6, R.z1 - 0.6);
+      var R = pick(rooms), lx = rnd(R.x0 + 0.6, R.x1 - 0.6), lz = rnd(R.z0 + 0.6, R.z1 - 0.6), rk = R.kind;
       if ((I.rects[k] || []).some(function (r) { return lx > r.x0 - margin && lx < r.x1 + margin && lz > r.z0 - margin && lz < r.z1 + margin; })) continue;
-      var w = lw(I, lx, lz); return { x: w[0], z: w[1], lv: k };
+      var w = lw(I, lx, lz); return { x: w[0], z: w[1], lv: k, room: rk };
     }
     return null;
   }
@@ -1783,7 +1794,7 @@ Rebirth.start(function () {
     var alive = 0; for (var k = 0; k < zombies.length; k++) if (!zombies[k].dead) alive++;
     interiors.forEach(function (I) {
       var dP = minPlayerDist(I.x, I.z);
-      if (!I.stocked && (!I.v2 || I.built)) { I.stocked = true; stockInterior(I, I.kind === 'ruin' ? 3 : I.w * I.d > 150 ? 6 : I.w * I.d > 70 ? 4 : 2); }
+      if (!I.stocked && (!I.v2 || I.built)) { I.stocked = true; stockInterior(I, I.kind === 'ruin' ? 3 : I.v2 ? Math.round((I.w * I.d > 250 ? 5 : I.w * I.d > 120 ? 4 : 3) * I.floors) : I.w * I.d > 150 ? 6 : I.w * I.d > 70 ? 4 : 2); }
       I.restock -= dt;
       if (I.restock <= 0) { I.restock = 150 * (1 - 0.6 * pm('b3')); var have = loot.filter(function (l) { return l.home === I; }).length; if (have < 2 && dP > 35) stockInterior(I, 2); }
       I.cool -= dt;
@@ -1801,10 +1812,58 @@ Rebirth.start(function () {
   function stockOnce(I, n, tbl) {
     for (var i = 0; i < n; i++) {
       var sp = I.v2 ? freeSpot2(I, 0.35) : freeSpot(I, 0.35); if (!sp) continue;
-      var r = RNG(), acc = 0, kind = tbl[0][0];
-      for (var j = 0; j < tbl.length; j++) { acc += tbl[j][1]; if (r < acc) { kind = tbl[j][0]; break; } }
+      var kind = rollWeighted(roomWeights(tbl, sp.room));
       dropLoot(sp.x, sp.z, kind, undefined, undefined, sp.lv || 0); var l = loot[loot.length - 1]; l.x = sp.x; l.z = sp.z; l.m.position.x = sp.x; l.m.position.z = sp.z; l.keep = true; l.home = I;
     }
+  }
+  /* ---------- searchable containers: fridges, cabinets, lockers, desks, crates... (content/items/containers.js) ---------- */
+  var CONT = Rebirth.content.containers, CONT_DONE = {}, SEARCH = null, CONT_T = 0;
+  function roomWeights(tbl, room) { var m = (room && CONT.byRoom[room]) || {}; return tbl.map(function (e) { return [e[0], e[1] * (m[e[0]] || 1)]; }); }
+  function rollWeighted(w) { var tot = 0; w.forEach(function (e) { tot += e[1]; }); var r = RNG() * tot, acc = 0; for (var i = 0; i < w.length; i++) { acc += w[i][1]; if (r < acc) return w[i][0]; } return w[w.length - 1][0]; }
+  function contReady(c) { var d = CONT_DONE[c.key]; return !d || CONT_T > d; }
+  // the closest container you could search right now: same floor, within reach, not already emptied
+  function nearCont() {
+    if (!INT2.length || drive || P.hp <= 0) return null;
+    var I = interiorAt(P.x, P.z); if (!I || !I.built || !I.conts) return null;
+    var best = null, bd = 1e9, lv = P.lv || 0;
+    for (var i = 0; i < I.conts.length; i++) { var c = I.conts[i]; if (c.k !== lv || !contReady(c)) continue; var d = Math.hypot(wd(P.x, c.x), wd(P.z, c.z)) - c.r; if (d < 1.1 && d < bd) { bd = d; best = c; } }
+    return best;
+  }
+  function startSearch(c) {
+    if (SEARCH || !c) return;
+    var D = CONT.types[c.type]; SEARCH = { c: c, t: 0, dur: D.time * (STL.crouch ? 1.2 : 1), x: P.x, z: P.z, hp: P.hp };
+    SND.play('cloth', null, { vol: 0.8 }); makeNoise(STL.crouch ? 3 : 6, P.x, P.z);
+  }
+  function updateSearch(dt) {
+    var el = document.getElementById('srch'), txt = document.getElementById('srchTxt'); CONT_T += dt;
+    if (SEARCH) {
+      var c = SEARCH.c, D = CONT.types[c.type];
+      if (!running || drive || P.hp <= 0 || P.hp < SEARCH.hp - 0.5 || Math.hypot(P.x - SEARCH.x, P.z - SEARCH.z) > 1.2 || (P.lv || 0) !== c.k) { SEARCH = null; say('Search interrupted.'); }
+      else {
+        SEARCH.t += dt; document.querySelector('#srchBar i').style.width = Math.min(100, SEARCH.t / SEARCH.dur * 100).toFixed(0) + '%';
+        txt.textContent = 'Searching the ' + D.label.toLowerCase() + '...'; el.className = 'show busy';
+        if (SEARCH.t >= SEARCH.dur) { finishSearch(c, D); SEARCH = null; }
+        return;
+      }
+    }
+    var nc = running && !paused ? nearCont() : null;
+    if (nc) { txt.textContent = (document.body.classList.contains('kbm') || !matchMedia('(pointer: coarse)').matches ? 'E  ' : '') + 'Search ' + CONT.types[nc.type].label.toLowerCase(); el.className = 'show'; }
+    else el.className = '';
+  }
+  function finishSearch(c, D) {
+    CONT_DONE[c.key] = CONT_T + CONT.refill;
+    if (Math.random() < D.empty) { say('Nothing useful in the ' + D.label.toLowerCase() + '.'); SND.play('cloth', null, { vol: 0.5 }); return; }
+    var w = roomWeights(D.loot, c.room), n = D.finds[0] + Math.floor(Math.random() * (D.finds[1] - D.finds[0] + 1)), got = {};
+    var mr = RNG; RNG = Math.random;   // what's inside is yours alone: it doesn't change the shared game's dice
+    try {
+      for (var i = 0; i < n; i++) {
+        var kind = rollWeighted(w), tx = c.x + wd(c.x, P.x) * 0.5, tz = c.z + wd(c.z, P.z) * 0.5;
+        dropLoot(tx, tz, kind, undefined, undefined, c.k); var l = loot[loot.length - 1]; l.x = tx + rnd(-0.25, 0.25); l.z = tz + rnd(-0.25, 0.25); l.m.position.x = l.x; l.m.position.z = l.z; l.keep = true;
+        got[kind] = (got[kind] || 0) + 1;
+      }
+    } finally { RNG = mr; }
+    say('Found in the ' + D.label.toLowerCase() + ': ' + Object.keys(got).map(function (k) { return (got[k] > 1 ? got[k] + ' ' : '') + (ITEMS[k] ? ITEMS[k][0].toLowerCase() : k); }).join(', ') + '.');
+    SND.play('pickup', null, { vol: 0.8 });
   }
   function clearPath(x1, z1, x2, z2, y) {
     var L = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(L / 0.3);
@@ -3643,6 +3702,7 @@ Rebirth.start(function () {
     if (drive) return ['EXIT', useCarBtn];
     if (sigNear()) return ['OPEN', sigOpen];
     if (nearCar) return [whyDead(nearCar) ? (canFix(nearCar) ? 'REPAIR' : 'WRECK') : 'DRIVE', useCarBtn];
+    var nc = nearCont(); if (nc && !SEARCH) return ['SEARCH', function () { startSearch(nc); }];
     if (tradeBtn.style.display !== 'none') return ['TRADE', function () { tradeBtn.click(); }];
     if (forgeBtn.style.display !== 'none') return ['FORGE', function () { forgeBtn.click(); }];
     if (base && Math.hypot(P.x - base.x, P.z - base.z) < 5) return ['BASE', function () { document.getElementById('baseBtn').click(); }];
@@ -3718,7 +3778,7 @@ Rebirth.start(function () {
   viewBtn.addEventListener('click', toggleView); lightBtn.addEventListener('click', toggleLight);
   window.addEventListener('keydown', function (e) {
     var k = e.key.toLowerCase(); keys[k] = true; if (k === ' ') e.preventDefault();
-    if (k === 'e' && !e.repeat && !paused && sigNear()) { sigOpen(); } else if (k === 'e' && !e.repeat && !paused) { if (!drive && !nearCar && tradeBtn.style.display === 'none' && forgeBtn.style.display !== 'none') forgeBtn.click(); else useCarBtn(); }
+    if (k === 'e' && !e.repeat && !paused && sigNear()) { sigOpen(); } else if (k === 'e' && !e.repeat && !paused && !drive && !nearCar && nearCont()) { startSearch(nearCont()); } else if (k === 'e' && !e.repeat && !paused) { if (!drive && !nearCar && tradeBtn.style.display === 'none' && forgeBtn.style.display !== 'none') forgeBtn.click(); else useCarBtn(); }
     if (k === 't' && !e.repeat) deployTurret();
     if (k === 'y' && !e.repeat && running) radioToggle(); if (k === 'n' && !e.repeat && running) radioTune(e.shiftKey ? -1 : 1);
     if (k === 'q' && !e.repeat && !paused) switchWeapon(); if (k === 'r' && !e.repeat && !paused && running) manualReload(); if (k === 'h' && !e.repeat) useMed();
@@ -4437,7 +4497,7 @@ Rebirth.start(function () {
   function update(dt) {
     time += dt;
     if (Rebirth.hooks.tick) Rebirth.emit('tick', dt);
-    if (INT2.length) updateInteriors(); updateNav(); updateRuins(dt); checkOverload(); updateForgeBtn();
+    if (INT2.length) updateInteriors(); updateSearch(dt); updateNav(); updateRuins(dt); checkOverload(); updateForgeBtn();
     // movement
     var mx = joy.dx + pad.lx, my = joy.dy + pad.ly;
     if (keys.w || keys.arrowup) my -= 1; if (keys.s || keys.arrowdown) my += 1;
@@ -5052,7 +5112,7 @@ Rebirth.start(function () {
     houses.forEach(function (h) { scene.remove(h.g); colliders.splice(colliders.indexOf(h.col), 1); }); houses = [];
     walls.forEach(function (w) { scene.remove(w.g); colliders.splice(colliders.indexOf(w.col), 1); }); walls = [];
     traps.forEach(function (t) { scene.remove(t.g); }); traps = []; raidT = 75;
-    loot.forEach(function (l) { scene.remove(l.m); }); loot = []; interiors.forEach(function (I) { I.stocked = false; I.cool = 0; I.restock = 0; I.stockN = 0; }); spits.forEach(function (b) { scene.remove(b.m); }); spits = []; if (backpack) { scene.remove(backpack.g); backpack = null; }
+    loot.forEach(function (l) { scene.remove(l.m); }); loot = []; CONT_DONE = {}; SEARCH = null; CONT_T = 0; interiors.forEach(function (I) { I.stocked = false; I.cool = 0; I.restock = 0; I.stockN = 0; }); spits.forEach(function (b) { scene.remove(b.m); }); spits = []; if (backpack) { scene.remove(backpack.g); backpack = null; }
     P.inv = newInv(); P.weapon = 'pistol'; P.magMul = 1; P.dmgMul = 1; P.reloadMul = 1; P.maxHp = 100; setGunModel();
     SK = { cls: null, t: {}, ult: false }; viewCls = null; xp = 0; if (turret) { scene.remove(turret.g); turret = null; } turretCd = 0; makeStashes();
     P.x = 0; P.z = 2; P.hp = 100; P.reload = 0; P.packLv = 0; inSafe = false; time = 0; kills = 0; spawnT = 1;
@@ -6317,7 +6377,7 @@ Rebirth.start(function () {
     pad.focus = -1;
     yaw -= pad.rx * 2.6 * dt * lookSens(); pitch = Math.max(-1.1, Math.min(0.75, pitch - pad.ry * 1.8 * dt * lookSens()));
     pad.fire = pad.rt > 0.3 && !drive;
-    if (e[0]) { if (!drive && sigNear()) sigOpen(); else if (drive || nearCar) useCarBtn(); else if (tradeBtn.style.display !== 'none') tradeBtn.click(); else if (forgeBtn.style.display !== 'none') forgeBtn.click(); }
+    if (e[0]) { if (!drive && sigNear()) sigOpen(); else if (drive || nearCar) useCarBtn(); else if (nearCont()) startSearch(nearCont()); else if (tradeBtn.style.display !== 'none') tradeBtn.click(); else if (forgeBtn.style.display !== 'none') forgeBtn.click(); }
     if (e[1]) useMed();
     if (e[2]) switchWeapon();
     if (e[11]) manualReload();
