@@ -14,7 +14,8 @@ Everything the game is made of, sorted by kind. Each file starts with a comment 
   - streets.js: street names and diagonals (the old 240 m city, still there with ?grid=1)
   - landmarks.js: where landmark buildings stand
   - buildings/: one file per landmark building
-  - building-themes.js: what is inside each kind of open building
+  - room-plans.js: the buildings you can enter: each type's floors, rooms and what goes in every room
+  - building-themes.js: loot tables (and signs) for each kind of open building
   - furniture.js: furniture pieces
   - props.js: scanned street props
 

@@ -309,6 +309,7 @@
   <button class="main" id="start">Start</button>
   <button class="act" id="introBack" style="width:100%;margin-top:8px">Back to the menu</button>
   <p>Night has fallen on Denver. Fight the dead, loot, rescue survivors, and build a settlement. Tap a heading below to read how it works.</p>
+  <details><summary>Buildings with floors</summary><p>About a hundred of downtown's real buildings can be entered: homes, offices, shops, clinics, police stations, garages, hotels, diners, churches and libraries, each with its own kind of rooms. Most have two to four floors joined by a stairwell (take the stairs at the landing; the floor you're on decides who can see and reach you). Zombies hear you through the floors and will find the stairs. The rooms are only built while someone is nearby, so the city stays light enough for phones.</p></details>
   <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). The world still wraps around at its edges.</p></details>
   <details><summary>Art credits</summary><p>Full graphics use free CC0 (public-domain) scans found through BlenderKit: Asphalt and Junked Tire by PBRPX; Concrete Pavement, Red Bricks 02, Concrete Wall 009, Dirty Tiles, Rusty Metal 05, Cobblestone Street Night, Barrel 02, Trashbag and Metal Trash Can by Poly Haven; Nostalgic Damaged Wall Paint by Dmitriy Makarov; Lowpoly concrete barriers by SPLEEN.VISION Adam; EUR-Pallet by LensError Error. Characters and zombies: built with MakeHuman / MPFB and its CC0 asset packs (skins, clothes, hair), turned into zombies for Rebirth. Engine: three.js (MIT); texture compression: Basis Universal (Apache 2.0).</p></details>
   <details id="helpTouch"><summary>Touch controls (phone and tablet)</summary><p>Tap the round button at the top right for the menu wheel (inventory, skills, base, camera, flashlight and the game menu); you can also hold it, slide to an option and let go. The INTERACT button appears when there is something to use: a car, the trader, a forge or your settlement. Move with the joystick in the bottom-left corner; push it all the way out to sprint. CROUCH, next to the joystick, keeps you quiet and low. Drag anywhere else to look. FIRE shoots exactly where the dot points; headshots do double damage. To aim down the sights, double-tap the right half of the screen or tap AIM: the view zooms in, shots are tighter and you move slower. Do it again to stop aiming. RELOAD reloads before the magazine runs dry. With a melee weapon in hand, FIRE swings it at whatever is in front of you. The buttons next to FIRE switch guns and use a medkit. The top-right buttons switch the camera view and the flashlight and open SKILLS, BASE and INVENTORY. Your health bar floats above you in third person and sits under the map in first person. The city wraps around: walk or drive off one edge and you come back in on the other side. While any menu is open (inventory, trunk, trader, forge, skills, base or the game menu) a green bubble protects you: zombies already within 14 m disappear and come back 36 to 52 m away, nothing can hurt you, and any that come close are pushed out, until 1.5 seconds after you close it.</p></details>
@@ -492,6 +493,7 @@ window.rebirthUpdateReady = function (version) {
 <script src="content/world/props.js"></script>
 <script src="content/world/furniture.js"></script>
 <script src="content/world/building-themes.js"></script>
+<script src="content/world/room-plans.js"></script>
 <script src="content/world/landmarks.js"></script>
 <script src="content/radio/stations.js"></script>
 <script src="content/world/buildings/stateCapitol.js"></script>
@@ -910,19 +912,22 @@ Rebirth.start(function () {
   /* CC0 scanned props (Full graphics): spots are recorded while the city is generated and drawn as
      instanced models once the files load; if a model can't load, its procedural stand-in is built instead. */
   var PROPS = {}, USE_MODELS = HQ && !!T.GLTFLoader;
-  function prop(type, M, fallback) { if (!USE_MODELS) { if (fallback) fallback(); return; } (PROPS[type] = PROPS[type] || []).push({ M: M, fb: fallback }); }
+  var PROP_NOW = false;
+  function prop(type, M, fallback) { if (!USE_MODELS || PROP_NOW) { if (fallback) fallback(); return; } (PROPS[type] = PROPS[type] || []).push({ M: M, fb: fallback }); }
   // static scenery is merged per material AND per block (40-60 m) of the city, so blocks outside the view are skipped
-  function finalizeStatic() {
+  function finalizeStatic() { mergeStatInto(STAT, scene, GQ.cell); STAT.clear(); }
+  // merge a batch of static parts into one mesh per material (and per cell of the city when cell is given)
+  function mergeStatInto(MAP, parent, cell) {
     // plain single-colour materials with the same finish share one draw, with the colour stored per vertex
     var CELLS = new Map();
-    STAT.forEach(function (list, m) {
+    MAP.forEach(function (list, m) {
       var tm = m, vc = null;
       if (m.userData.plain && !m.map && !m.transparent) {
         var sig = [m.roughness, m.metalness, m.envMapIntensity, m.emissive ? m.emissive.getHex() : 0, m.side, m.userData.flat ? 1 : 0].join('|');
         tm = VC_MATS[sig]; if (!tm) { tm = VC_MATS[sig] = new T.MeshLambertMaterial({ vertexColors: true }); ['roughness', 'metalness', 'envMapIntensity', 'side'].forEach(function (k) { if (m[k] !== undefined) tm[k] = m[k]; }); if (m.emissive) tm.emissive.copy(m.emissive); tm.userData.flat = m.userData.flat; }
         vc = m.color;
       }
-      list.forEach(function (q) { var e = q.M.elements, k = Math.floor(e[12] / GQ.cell) + ',' + Math.floor(e[14] / GQ.cell), key = tm.uuid + '|' + k; if (!CELLS.has(key)) CELLS.set(key, { m: tm, list: [] }); CELLS.get(key).list.push({ g: q.g, M: q.M, c: vc }); });
+      list.forEach(function (q) { var e = q.M.elements, k = cell ? Math.floor(e[12] / cell) + ',' + Math.floor(e[14] / cell) : '0', key = tm.uuid + '|' + k; if (!CELLS.has(key)) CELLS.set(key, { m: tm, list: [] }); CELLS.get(key).list.push({ g: q.g, M: q.M, c: vc }); });
     });
     CELLS.forEach(function (C) { var list = C.list, m = C.m, useC = !!m.vertexColors;
       var pos = [], nor = [], uv = [], col = [];
@@ -932,7 +937,7 @@ Rebirth.start(function () {
         if (useC) g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
         g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
         g.computeBoundingSphere();
-        var mesh = new T.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = !m.userData.flat; scene.add(mesh);
+        var mesh = new T.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = !m.userData.flat; parent.add(mesh);
         pos = []; nor = []; uv = []; col = [];
       }
       list.forEach(function (q) {
@@ -945,7 +950,6 @@ Rebirth.start(function () {
       });
       flush();
     });
-    STAT.clear();
   }
   // box whose texture is tiled by real size (tile = metres per texture repeat)
   var uvCache = {};
@@ -1144,6 +1148,312 @@ Rebirth.start(function () {
     interiors.push(I);
     return I;
   }
+  /* ---------- multi-floor buildings you can enter (real Denver) ----------
+     Each one is built in its own frame (lx across, lz along, centred) and turned to the building's real angle. Every floor gets
+     rooms from its building type (content/world/room-plans.js); a switchback stairwell links the floors. People, zombies and loot
+     carry the floor they're on (lv); heightFor() turns that into a height, and walks them up and down the stairs. */
+  var INT_WALL = {}, INT_TINT = { home: 0xa89a80, office: 0x8e9296, store: 0x9a9484, clinic: 0x9aac9c, police: 0x86909e, garage: 0x7e7a72, hotel: 0x9c8070, diner: 0xa88e70, church: 0x989282, school: 0xa49c78 };
+  function intWall(type) { if (!INT_WALL[type]) { var m = plasterM.clone(); m.color.setHex(INT_TINT[type] || 0x8a867a); INT_WALL[type] = m; } return INT_WALL[type]; }
+  var RPLAN = Rebirth.content.roomPlans, INT2 = [], SL_W = 1.5, SL_DIV = 0.2, SL_RUN = 5.2, SL_LAND = 1.5;
+  function lw(I, lx, lz) { return [I.cx + I.co * lx + I.si * lz, I.cz - I.si * lx + I.co * lz]; }
+  function lw2(I, x, z) { var dx = wd(I.cx, x), dz = wd(I.cz, z); return [I.co * dx - I.si * dz, I.si * dx + I.co * dz]; }
+  function lcol(I, x0, x1, z0, z1, y0, y1, extra) {
+    var c = lw(I, (x0 + x1) / 2, (z0 + z1) / 2), hw = (x1 - x0) / 2, hd = (z1 - z0) / 2;
+    var C = { x: c[0], z: c[1], ang: I.a, hw: hw, hd: hd, br: Math.hypot(hw, hd), h: y1 };
+    if (y0 > 0.6) C.y0 = y0; if (extra) for (var k in extra) C[k] = extra[k];
+    colliders.push(C); return C;
+  }
+  function lbox(I, w, h, d, m, lx, y, lz, tile, rx) { var c = lw(I, lx, lz); stat(uvBox(w, h, d, tile || 3.2), m, c[0], y, c[1], rx || 0, I.a, 0); }
+  function lwallPiece(I, axis, c, s0, s1, ya, yb, extM, inSide, thick) {
+    var len = s1 - s0, T2 = thick || WT; if (len < 0.05 || yb - ya < 0.05) return;
+    var mid = (s0 + s1) / 2, cy = (ya + yb) / 2, hh = yb - ya;
+    var inM = I.inM || plasterM;
+    [-1, 1].forEach(function (sd) { var m = inSide === 0 ? inM : (sd === inSide ? inM : extM), off = sd * T2 / 4;
+      if (axis === 'x') lbox(I, len, hh, T2 / 2, m, mid, cy, c + off); else lbox(I, T2 / 2, hh, len, m, c + off, cy, mid); });
+    if (axis === 'x') lcol(I, s0, s1, c - T2 / 2, c + T2 / 2, ya, yb, { thin: 1 }); else lcol(I, c - T2 / 2, c + T2 / 2, s0, s1, ya, yb, { thin: 1 });
+  }
+  function lwallRun(I, axis, c, a0, a1, gaps, extM, inSide, y0, y1, thick) {
+    gaps = gaps.slice().sort(function (a, b) { return a.c - b.c; }); var s = a0;
+    gaps.forEach(function (gp) {
+      var gl = gp.c - gp.w / 2, gr = gp.c + gp.w / 2;
+      lwallPiece(I, axis, c, s, gl, y0, y1, extM, inSide, thick);
+      if (gp.kind === 'win') { lwallPiece(I, axis, c, gl, gr, y0, y0 + 0.95, extM, inSide, thick); lwallPiece(I, axis, c, gl, gr, y0 + 2.25, y1, extM, inSide, thick); }
+      else lwallPiece(I, axis, c, gl, gr, y0 + (gp.kind === 'hole' ? 2.8 : 2.5), y1, extM, inSide, thick);
+      s = gr;
+    });
+    lwallPiece(I, axis, c, s, a1, y0, y1, extM, inSide, thick);
+  }
+  // which building type a real building is (its OpenStreetMap tag, then words in its name, then its size)
+  function buildingType(b, h) {
+    var M = RPLAN.map, k = b.k || 'yes';
+    for (var i = 0; i < RPLAN.names.length; i++) if (b.n && RPLAN.names[i][0].test(b.n)) return RPLAN.names[i][1];
+    if (M[k]) return M[k];
+    // plain "building" or "commercial": a mix, taller ones more often offices, hotels and apartments
+    return h > 22 ? pick(['office', 'hotel', 'home', 'home', 'office', 'clinic']) : pick(['home', 'store', 'diner', 'office', 'clinic', 'garage', 'police', 'school', 'home', 'store', 'diner', 'hotel']);
+  }
+  function shortSign(n) { n = String(n || '').replace(/ (Building|Apartments|Condominiums)$/, '').toUpperCase(); return n.length > 18 ? '' : n; }
+  // furniture in a building's frame; ry turns it within the building
+  function placeFurnL(I, k, type, lx, lz, ry, tipped) {
+    var F = FURN[type]; if (!F) return null;
+    var y = I.g0 + k * FH, c = lw(I, lx, lz), wr = I.a + ry, par;
+    if (tipped) par = frameM(c[0], y + F.d[2] / 2, c[1], wr).multiply(new T.Matrix4().makeRotationX(Math.PI / 2)).multiply(new T.Matrix4().makeTranslation(0, -F.d[1] / 2, 0));
+    else par = frameM(c[0], y, c[1], wr + rnd(-0.05, 0.05));
+    var parts = function () { furnParts(type, function (geo, m, px, py, pz, rx, rry, rz) { stat(geo, m, px, py, pz, rx, rry, rz, 1, 1, 1, par); }); };
+    if (type === 'drum') prop('barrel', par, parts);
+    else if (type === 'tires') for (var tk = 0; tk < 3; tk++) prop('tire', par.clone().multiply(new T.Matrix4().makeTranslation(0, tk * 0.28, 0)).multiply(new T.Matrix4().makeRotationY(tk * 1.3)), tk ? null : parts);
+    else parts();
+    var fw = F.d[0], fd = tipped ? F.d[1] : F.d[2], C = { x: c[0], z: c[1], ang: wr, hw: fw / 2, hd: fd / 2, br: Math.hypot(fw, fd) / 2, h: y + (tipped ? F.d[2] : F.d[1]) };
+    if (y > 0.6) C.y0 = y; colliders.push(C); return C;
+  }
+  // fill one room (local rect R on floor k) with its kind's furniture, keeping clear of doors and of what's already there
+  function furnishRoom(I, k, R, kind, doors, taken) {
+    var list = RPLAN.rooms[kind] || RPLAN.rooms.storeroom, rw = R.x1 - R.x0, rd = R.z1 - R.z0;
+    function fits(x0, x1, z0, z1) {
+      if (x0 < R.x0 + 0.05 || x1 > R.x1 - 0.05 || z0 < R.z0 + 0.05 || z1 > R.z1 - 0.05) return false;
+      for (var i = 0; i < taken.length; i++) { var t = taken[i]; if (x1 > t.x0 - 0.15 && x0 < t.x1 + 0.15 && z1 > t.z0 - 0.15 && z0 < t.z1 + 0.15) return false; }
+      for (var j = 0; j < doors.length; j++) { var d = doors[j]; if (Math.max(d[0] - x1, x0 - d[0], 0) < 1.4 && Math.max(d[1] - z1, z0 - d[1], 0) < 1.4) return false; }
+      return true;
+    }
+    function put(type, lx, lz, ry, tipped) {
+      var F = FURN[type]; if (!F) return false; var fw = F.d[0], fd = tipped ? F.d[1] : F.d[2], rot = Math.abs(Math.sin(ry)) > 0.7; if (rot) { var t = fw; fw = fd; fd = t; }
+      if (!fits(lx - fw / 2, lx + fw / 2, lz - fd / 2, lz + fd / 2)) return false;
+      placeFurnL(I, k, type, lx, lz, ry, tipped); taken.push({ x0: lx - fw / 2, x1: lx + fw / 2, z0: lz - fd / 2, z1: lz + fd / 2 }); return true;
+    }
+    list.forEach(function (it) {
+      var type = it[0], n = it[1], how = it[2], F = FURN[type]; if (!F) return;
+      var W0 = F.d[0], D0 = F.d[2], placed = 0;
+      if (how === 'rows') {   // lined up: seats and desks all face the same way, shelves back to back
+        var sx = W0 + 0.7, sz = D0 + 1.3, row = 0, faceAll = type === 'pew' || type === 'chair' || type === 'desk' || type === 'workdesk' || type === 'table';
+        for (var z = R.z0 + 1.2 + D0 / 2; z < R.z1 - D0 / 2 - 0.6 && placed < n; z += sz, row++) for (var x = R.x0 + 0.8 + W0 / 2; x < R.x1 - W0 / 2 - 0.5 && placed < n; x += sx) if (put(type, x, z, faceAll ? Math.PI : (row % 2 ? Math.PI : 0), false)) placed++;
+        return;
+      }
+      for (var tries = 0; tries < n * 14 && placed < n; tries++) {
+        var ry, x2, z2, tipped = false;
+        if (how === 'end') { ry = Math.PI; x2 = (R.x0 + R.x1) / 2 + rnd(-0.5, 0.5); z2 = R.z1 - D0 / 2 - 0.1; }
+        else if (how === 'wall') {
+          var side = Math.floor(RNG() * 4);
+          if (side === 0) { ry = 0; z2 = R.z0 + D0 / 2 + 0.05; x2 = rnd(R.x0 + W0 / 2, R.x1 - W0 / 2); }
+          else if (side === 1) { ry = Math.PI; z2 = R.z1 - D0 / 2 - 0.05; x2 = rnd(R.x0 + W0 / 2, R.x1 - W0 / 2); }
+          else if (side === 2) { ry = Math.PI / 2; x2 = R.x0 + D0 / 2 + 0.05; z2 = rnd(R.z0 + W0 / 2, R.z1 - W0 / 2); }
+          else { ry = -Math.PI / 2; x2 = R.x1 - D0 / 2 - 0.05; z2 = rnd(R.z0 + W0 / 2, R.z1 - W0 / 2); }
+        } else if (how === 'center') { ry = pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]); x2 = (R.x0 + R.x1) / 2 + rnd(-rw / 4, rw / 4); z2 = (R.z0 + R.z1) / 2 + rnd(-rd / 4, rd / 4); }
+        else { ry = pick([0, Math.PI / 2, Math.PI, -Math.PI / 2]); x2 = rnd(R.x0 + 0.5, R.x1 - 0.5); z2 = rnd(R.z0 + 0.5, R.z1 - 0.5); tipped = (type === 'shelf' || type === 'cabinet' || type === 'locker' || type === 'bookshelf') && RNG() < 0.3; }
+        if (put(type, x2, z2, ry, tipped)) placed++;
+      }
+    });
+    // mess on the floor
+    var y = I.g0 + k * FH;
+    for (var j = 0; j < Math.round(rw * rd / 14); j++) { var q = lw(I, rnd(R.x0 + 0.3, R.x1 - 0.3), rnd(R.z0 + 0.3, R.z1 - 0.3)); if (RNG() < 0.6) stat(boxGeo(0.3, 0.005, 0.4), mat(0x7a766a), q[0], y + 0.03, q[1], 0, rnd(0, 3), 0); else chunk(q[0], y + 0.08, q[1], rnd(0.1, 0.25), RUBBLE[2]); }
+  }
+  // ob: the footprint's box from polyOBB; h: real height; b: the map's building record
+  function openBuilding2(ob, h, b) {
+    var type = buildingType(b, h), PL = RPLAN.types[type] || RPLAN.types.home, W = ob.wid, D = ob.len, a = Math.atan2(ob.ux, ob.uz);
+    var I = { v2: 1, cx: ob.x, cz: ob.z, x: ob.x, z: ob.z, a: a, co: Math.cos(a), si: Math.sin(a), W: W, D: D, w: W, d: D, g0: groundY(ob.x, ob.z), type: type,
+      theme: THEMES[PL.theme] ? PL.theme : 'home', kind: 'bldg', cool: 0, stocked: false, lootN: 0, restock: 0, rects: [], gaps: [], stairs: [], rooms: [], name: b.n || '', grids: {} };
+    var cs = [[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, D / 2], [-W / 2, D / 2]].map(function (q) { return lw(I, q[0], q[1]); });
+    I.x0 = Math.min.apply(null, cs.map(function (q) { return q[0]; })); I.x1 = Math.max.apply(null, cs.map(function (q) { return q[0]; }));
+    I.z0 = Math.min.apply(null, cs.map(function (q) { return q[1]; })); I.z1 = Math.max.apply(null, cs.map(function (q) { return q[1]; })); I.corners = cs;
+    var stairs = W >= 8.5 && D >= 11.5 && h >= FH * 1.8 && type !== 'church';
+    var n = stairs ? Math.max(2, Math.min(PL.maxFloors || 3, Math.floor(h / FH))) : 1, tall = type === 'church' ? Math.min(h, 8) : FH;
+    I.floors = n; I.inM = intWall(type);
+    var extM = RNG() < 0.5 ? brickM : concreteM, x0 = -W / 2, x1 = W / 2, z0 = -D / 2, z1 = D / 2, ix0 = x0 + WT, ix1 = x1 - WT, iz0 = z0 + WT, iz1 = z1 - WT;
+    // the stairwell: two lanes against the -x / -z corner, landings at both ends
+    var sx0 = ix0, sz0 = iz0, laneA = [sx0, sx0 + SL_W], laneB = [sx0 + SL_W + SL_DIV, sx0 + 2 * SL_W + SL_DIV], swx1 = laneB[1], rz0 = sz0 + SL_LAND, rz1 = rz0 + SL_RUN, swz1 = rz1 + SL_LAND;
+    function base(k) { return I.g0 + k * FH; }
+    if (stairs) for (var j = 0; j + 1 < n; j++) {
+      var L = j % 2 === 0 ? laneA : laneB, dir = j % 2 === 0 ? 1 : -1;
+      I.stairs.push({ k: j, lx0: L[0], lx1: L[1], lz0: rz0, lz1: rz1, dir: dir });
+    }
+    var mainDoor = null;
+    for (var ks = 0; ks < n; ks++) {   // the shell: outside walls on every floor (always there, so the street looks right)
+      (function (k) {
+      var y0 = base(k), y1 = k === 0 && n === 1 ? I.g0 + tall : y0 + FH, ground = k === 0;
+      // outside walls: doors on the ground floor (front and side, away from the stairs), windows all round
+      [{ axis: 'x', c: z0 + WT / 2, a0: x0, a1: x1, inS: 1, door: false }, { axis: 'x', c: z1 - WT / 2, a0: x0, a1: x1, inS: -1, door: true },
+       { axis: 'z', c: x0 + WT / 2, a0: z0, a1: z1, inS: 1, door: false }, { axis: 'z', c: x1 - WT / 2, a0: z0, a1: z1, inS: -1, door: ground && RNG() < 0.5 }].forEach(function (s, si) {
+        var Ls = s.a1 - s.a0, gaps = placeGaps(Ls, ground && s.door, Ls > 14 ? 3 : Ls > 9 ? 2 : Ls > 5 ? 1 : 0);
+        if (stairs) gaps = gaps.filter(function (g) { var cc = g.c + s.a0; return !((si === 0 && cc - g.w / 2 < swx1 + WT) || (si === 2 && cc - g.w / 2 < swz1 + WT)); });
+        gaps.forEach(function (g) { g.c += s.a0;
+          if (g.kind !== 'win' && ground) { var gx = s.axis === 'x' ? g.c : s.c, gz = s.axis === 'x' ? s.c : g.c, ww = lw(I, gx, gz); I.gaps.push({ x: ww[0], z: ww[1] }); if (!mainDoor || si === 1) mainDoor = { lx: gx, lz: gz, nx: s.axis === 'x' ? 0 : -s.inS, nz: s.axis === 'x' ? -s.inS : 0 };
+            decal(scorchM, ww[0], ww[1], 1.2); }
+        });
+        lwallRun(I, s.axis, s.c, s.a0, s.a1, gaps, extM, s.inS, y0, y1);
+      });
+      })(ks);
+    }
+    I.seed = (INT2.length + 1) * 92821 + 7;
+    I.build = function () {   // the inside: floors, stairs, rooms and furniture, built when someone comes close
+    for (var j2 = 0; stairs && j2 + 1 < n; j2++) {
+      var Lj = j2 % 2 === 0 ? laneA : laneB, dirj = j2 % 2 === 0 ? 1 : -1;
+      for (var st = 0; st < 14; st++) { var f = (st + 0.5) / 14, sy = base(j2) + (st + 1) / 14 * FH, sz = dirj > 0 ? rz0 + f * SL_RUN : rz1 - f * SL_RUN; lbox(I, SL_W, 0.22, SL_RUN / 14 + 0.02, concreteM, (Lj[0] + Lj[1]) / 2, sy - 0.11, sz, 2); }
+      var ang = Math.atan2(FH, SL_RUN), c3 = lw(I, (Lj[0] + Lj[1]) / 2, (rz0 + rz1) / 2);
+      stat(uvBox(SL_W, 0.15, Math.hypot(FH, SL_RUN), 2), concreteM, c3[0], base(j2) + FH / 2 - 0.25, c3[1], -ang * dirj, a, 0);
+    }
+    I.rooms = []; I.rects = [];
+    for (var k = 0; k < n; k++) {
+      var y0 = base(k), y1 = k === 0 && n === 1 ? I.g0 + tall : y0 + FH, ground = k === 0;
+      // floor
+      if (ground) lbox(I, W - WT * 2, 0.02, D - WT * 2, floorM, 0, I.g0 + 0.011, 0, 2.5);
+      else {   // a slab with the arriving stair's hole in it
+        var hl = (k - 1) % 2 === 0 ? laneA : laneB, slab = [[ix0, ix1, iz0, rz0], [ix0, ix1, rz1, iz1], [ix0, hl[0], rz0, rz1], [hl[1], ix1, rz0, rz1]];
+        slab.forEach(function (r) { if (r[1] - r[0] < 0.05 || r[3] - r[2] < 0.05) return; lbox(I, r[1] - r[0], 0.25, r[3] - r[2], floorM, (r[0] + r[1]) / 2, y0 - 0.125, (r[2] + r[3]) / 2, 2.5); lcol(I, r[0], r[1], r[2], r[3], y0 - 0.25, y0, { slab: 1 }); });
+      }
+      // rooms
+      var lay = ground ? PL.ground : PL.upper, kinds = lay.rooms, doors = [], rooms = [], taken = [];
+      var hx0 = stairs ? swx1 + WT : ix0;   // the hall starts right of the stairwell
+      if (stairs) {
+        // stairwell walls: the side wall with a door onto the active landing, the end wall, the lane divider and the dead-end blocker
+        var act = k % 2 === 0, landZ = act ? sz0 + SL_LAND / 2 : rz1 + SL_LAND / 2;
+        lwallRun(I, 'z', swx1 + WT / 2, iz0, swz1 + WT, [{ c: landZ, w: 1.3, kind: 'door' }], I.inM, 0, y0, y1);
+        lwallRun(I, 'x', swz1 + WT / 2, ix0, swx1 + WT, [], plasterM, 0, y0, y1);
+        lwallPiece(I, 'z', sx0 + SL_W + SL_DIV / 2, rz0, rz1, y0, y1, plasterM, 0, SL_DIV);
+        lcol(I, sx0, swx1, act ? rz1 - 0.15 : rz0 - 0.05, act ? rz1 + 0.05 : rz0 + 0.15, y0, y0 + 1.6, { thin: 1 });
+        lbox(I, 2 * SL_W + SL_DIV, 1.0, 0.08, mat(0x3a3e42), (sx0 + swx1) / 2, y0 + 1.0, act ? rz1 : rz0);   // a rail across it
+        var dl = lw(I, swx1 + WT, landZ); doors.push([swx1 + WT + 0.3, landZ]); I.gaps.push({ x: dl[0], z: dl[1] });
+        taken.push({ x0: ix0, x1: swx1 + WT, z0: iz0, z1: swz1 + WT });
+        if (iz1 - (swz1 + WT) > 2.6) rooms.push({ x0: ix0, x1: swx1, z0: swz1 + WT, z1: iz1, kind: kinds[kinds.length - 1], door: [swx1 + WT / 2, (swz1 + WT + iz1) / 2] });
+        if (iz1 - (swz1 + WT) > 2.6) { lwallRun(I, 'z', swx1 + WT / 2, swz1 + WT, iz1, [{ c: (swz1 + WT + iz1) / 2, w: DOOR_W - 0.6, kind: 'door' }], plasterM, 0, y0, y1); doors.push([swx1 + WT + 0.3, (swz1 + WT + iz1) / 2]); }
+      }
+      if (lay.layout === 'rooms' && ix1 - hx0 > 6.5) {
+        // a corridor beside the stairs, rooms off it, each with a door
+        var cx1 = hx0 + 1.8, nR = Math.max(1, Math.round((iz1 - iz0) / 4.6)), step = (iz1 - iz0) / nR;
+        lwallRun(I, 'z', cx1 + WT / 2, iz0, iz1, Array.apply(null, Array(nR)).map(function (_, r) { return { c: iz0 + step * (r + 0.5), w: DOOR_W - 0.6, kind: 'door' }; }), plasterM, 0, y0, y1);
+        for (var r = 0; r < nR; r++) {
+          var rz = iz0 + step * r, rzE = rz + step, R2 = { x0: cx1 + WT, x1: ix1, z0: rz + (r ? WT / 2 : 0), z1: rzE - (r < nR - 1 ? WT / 2 : 0), kind: kinds[r % kinds.length], door: [cx1 + WT, rz + step / 2] };
+          if (r) lwallRun(I, 'x', rz, cx1 + WT, ix1, [], plasterM, 0, y0, y1);
+          rooms.push(R2); doors.push([cx1 + WT / 2, rz + step / 2]);
+        }
+      } else {
+        // one hall, with a back room across the far end when there's space
+        var back = Math.max(3, (iz1 - iz0) * 0.3), bz = iz1 - back, hasBack = bz - iz0 > 6 && (!stairs || bz > swz1 + WT + 1);
+        if (hasBack) {
+          var bdx = rnd(hx0 + 1.5, ix1 - 1.5);
+          lwallRun(I, 'x', bz, stairs && rooms.length ? swx1 + WT : ix0, ix1, [{ c: bdx, w: DOOR_W - 0.4, kind: 'door' }], plasterM, 0, y0, y1);
+          rooms.push({ x0: stairs && rooms.length ? swx1 + WT : ix0, x1: ix1, z0: bz + WT / 2, z1: iz1, kind: kinds[1 % kinds.length], door: [bdx, bz] }); doors.push([bdx, bz]);
+        }
+        rooms.push({ x0: ix0, x1: ix1, z0: iz0, z1: hasBack ? bz - WT / 2 : iz1, kind: kinds[0], door: null });
+      }
+      // the ground floor's main door must stay clear
+      if (ground && mainDoor) doors.push([mainDoor.lx, mainDoor.lz]);
+      rooms.forEach(function (R) { furnishRoom(I, k, R, R.kind, doors, taken); });
+      I.rooms.push(rooms.map(function (R) { return { x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1, kind: R.kind }; }));
+      I.rects[k] = taken;
+    }
+    };
+    // above the floors you can reach: sealed upper storeys (or a roof)
+    var top = base(n - 1) + (n === 1 ? tall : FH);
+    if (h - top > 2) {
+      var uh = h - top, f = pick(facades), um = new T.Mesh(buildingGeo(W, uh, D), [f, f, roofMat, ceilMat, f, f]);
+      um.position.set(ob.x, top + uh / 2, ob.z); um.rotation.y = a; um.receiveShadow = true; um.castShadow = HQ; scene.add(um);
+      lcol(I, x0, x1, z0, z1, top, h, { slab: 1 });
+    } else { lbox(I, W, 0.3, D, roofMat, 0, top + 0.15, 0, 4); lcol(I, x0, x1, z0, z1, top, top + 0.3, { slab: 1 }); }
+    // the sign over the door: the building's real name, or what it is
+    if (mainDoor) {
+      var sign = shortSign(b.n) || PL.sign, sp = lw(I, mainDoor.lx + mainDoor.nx * (WT / 2 + 0.04), mainDoor.lz + mainDoor.nz * (WT / 2 + 0.04));
+      if (sign) { signCols[sign] = PL.color || '#b8b0a0'; signMesh(sign, sp[0], I.g0 + 3.05, sp[1], a + Math.atan2(mainDoor.nx, mainDoor.nz)); }
+    }
+    interiors.push(I); INT2.push(I);
+    return I;
+  }
+  /* insides of buildings are built when a player comes within 75 m and taken down past 120 m, so the city fits in a phone */
+  var INT_IN = 75, INT_OUT = 120;
+  function interiorBuild(I) {
+    if (I.built) return;
+    var keepStat = STAT, keepRNG = RNG, n0 = colliders.length, sd = I.seed;
+    STAT = new Map(); PROP_NOW = true;
+    RNG = function () { sd = (sd + 0x6D2B79F5) | 0; var t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    try { I.build(); } catch (e) { console.warn('interior', e); }
+    finally { RNG = keepRNG; PROP_NOW = false; }
+    I.cols = colliders.slice(n0); I.group = new T.Group(); mergeStatInto(STAT, I.group); STAT = keepStat;
+    scene.add(I.group); I.built = true; I.grids = {}; navDirty = true;
+  }
+  function interiorDrop(I) {
+    if (!I.built) return;
+    scene.remove(I.group); I.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); I.group = null;
+    var gone = new Set(I.cols), keep = colliders.filter(function (c) { return !gone.has(c); }); colliders.length = 0; Array.prototype.push.apply(colliders, keep);
+    I.cols = null; I.built = false; I.grids = {}; navDirty = true;
+  }
+  function updateInteriors() {
+    var todo = null, bd = 1e9;
+    for (var i = 0; i < INT2.length; i++) {
+      var I = INT2[i], d = minPlayerDist(I.cx, I.cz);
+      if (I.built && d > INT_OUT) interiorDrop(I);
+      else if (!I.built && d < INT_IN && d < bd) { bd = d; todo = I; }
+    }
+    if (todo) interiorBuild(todo);   // one per frame
+  }
+  /* ---------- floors and stairs: who's at what height ---------- */
+  function interiorAt(x, z) {
+    for (var i = 0; i < INT2.length; i++) { var I = INT2[i]; if (x < I.x0 || x > I.x1 || z < I.z0 || z > I.z1) continue; var L = lw2(I, x, z); if (Math.abs(L[0]) < I.W / 2 && Math.abs(L[1]) < I.D / 2) return I; }
+    return null;
+  }
+  function stairT(I, L, lv) {
+    for (var i = 0; i < I.stairs.length; i++) {
+      var S = I.stairs[i]; if (S.k !== lv && S.k + 1 !== lv) continue;
+      if (L[0] < S.lx0 || L[0] > S.lx1 || L[1] < S.lz0 || L[1] > S.lz1) continue;
+      var t = (L[1] - S.lz0) / (S.lz1 - S.lz0); return { k: S.k, t: S.dir > 0 ? t : 1 - t, S: S };
+    }
+    return null;
+  }
+  // the height for something at o.x, o.z on floor o.lv; on a stair it also moves o.lv up or down
+  function heightFor(o) {
+    var lv = o.lv || 0;
+    if (!INT2.length) return groundY(o.x, o.z);
+    var I = interiorAt(o.x, o.z);
+    if (!I) { if (lv) o.lv = 0; return groundY(o.x, o.z); }
+    var S = I.stairs.length ? stairT(I, lw2(I, o.x, o.z), lv) : null;
+    if (S) { o.lv = S.t > 0.5 ? S.k + 1 : S.k; return I.g0 + (S.k + Math.max(0, Math.min(1, S.t))) * FH; }
+    if (lv >= I.floors) o.lv = lv = I.floors - 1;
+    return I.g0 + lv * FH;
+  }
+  // a small walking grid per floor (0.5 m), so zombies upstairs find their way through doors and to the stairs
+  function floorGrid(I, k) {
+    var key = 'k' + k; if (I.grids[key]) return I.grids[key];
+    var cs = 0.5, nx = Math.ceil(I.W / cs), nz = Math.ceil(I.D / cs), g = new Uint8Array(nx * nz), y = I.g0 + k * FH + 0.5;
+    for (var iz = 0; iz < nz; iz++) for (var ix = 0; ix < nx; ix++) {
+      var lx = -I.W / 2 + (ix + 0.5) * cs, lz = -I.D / 2 + (iz + 0.5) * cs, ok = true;
+      [[0, 0], [0.36, 0], [-0.36, 0], [0, 0.36], [0, -0.36], [0.26, 0.26], [-0.26, 0.26], [0.26, -0.26], [-0.26, -0.26]].forEach(function (o) { if (!ok) return; var p = lw(I, lx + o[0], lz + o[1]); if (blocked(p[0], y, p[1])) ok = false; });
+      g[iz * nx + ix] = ok ? 1 : 0;
+    }
+    return (I.grids[key] = { g: g, nx: nx, nz: nz, cs: cs, fields: {} });
+  }
+  function floorDir(I, k, x, z, gx, gz) {
+    var G = floorGrid(I, k), L = lw2(I, x, z), Lg = lw2(I, gx, gz);
+    function cell(l) { var ix = Math.floor((l[0] + I.W / 2) / G.cs), iz = Math.floor((l[1] + I.D / 2) / G.cs); return ix < 0 || iz < 0 || ix >= G.nx || iz >= G.nz ? -1 : iz * G.nx + ix; }
+    var gc = cell(Lg), sc = cell(L); if (gc < 0 || sc < 0) return null;
+    var F = G.fields[gc];
+    if (!F || time - F.t > 1.5) {   // breadth-first from the goal
+      var d = new Int16Array(G.nx * G.nz).fill(-1), q = [gc]; d[gc] = 0;
+      for (var qi = 0; qi < q.length; qi++) { var c = q[qi], cx = c % G.nx, cz = (c / G.nx) | 0;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function (o) { var jx = cx + o[0], jz = cz + o[1]; if (jx < 0 || jz < 0 || jx >= G.nx || jz >= G.nz) return; var j = jz * G.nx + jx; if (d[j] >= 0 || !G.g[j]) return; d[j] = d[c] + 1; q.push(j); }); }
+      F = G.fields[gc] = { d: d, t: time };
+    }
+    var cx2 = sc % G.nx, cz2 = (sc / G.nx) | 0, best = F.d[sc] >= 0 ? F.d[sc] : 1e9, bj = -1;
+    for (var oz = -1; oz <= 1; oz++) for (var ox = -1; ox <= 1; ox++) { if (!ox && !oz) continue; var jx = cx2 + ox, jz = cz2 + oz; if (jx < 0 || jz < 0 || jx >= G.nx || jz >= G.nz) continue; var j = jz * G.nx + jx, v = F.d[j]; if (v >= 0 && v < best) { best = v; bj = j; } }
+    if (bj < 0) { var vx0 = wd(x, gx), vz0 = wd(z, gz), l0 = Math.hypot(vx0, vz0) || 1; return [vx0 / l0, vz0 / l0]; }
+    var tl = lw(I, -I.W / 2 + (bj % G.nx + 0.5) * G.cs, -I.D / 2 + (((bj / G.nx) | 0) + 0.5) * G.cs), vx = wd(x, tl[0]), vz = wd(z, tl[1]), l = Math.hypot(vx, vz) || 1;
+    return [vx / l, vz / l];
+  }
+  // where to head to change floors: the stair's foot (going up) or head (going down), then its other end
+  function levelGoal(o, tlv) {
+    var olv = o.lv || 0, I = interiorAt(o.x, o.z); if (!I || olv === tlv || !I.stairs.length) return null;
+    var up = tlv > olv, S = I.stairs[up ? olv : olv - 1]; if (!S) return null;
+    var L = lw2(I, o.x, o.z), mid = (S.lx0 + S.lx1) / 2, out = S.dir;
+    var lowZ = S.dir > 0 ? S.lz0 : S.lz1, highZ = S.dir > 0 ? S.lz1 : S.lz0, onS = L[0] > S.lx0 - 0.1 && L[0] < S.lx1 + 0.1 && L[1] > S.lz0 - 0.4 && L[1] < S.lz1 + 0.4;
+    var entry = up ? lowZ - out * 0.7 : highZ + out * 0.7, exit = up ? highZ + out * 0.9 : lowZ - out * 0.9;
+    var onWay = onS || Math.hypot(L[0] - mid, L[1] - entry) < 0.7, g = lw(I, mid, onWay ? exit : entry);
+    g.direct = onWay;   // on the stair itself: straight along it (the floor plans don't link floors)
+    return g;
+  }
+  function freeSpot2(I, margin) {
+    for (var t = 0; t < 40; t++) {
+      var k = Math.floor(RNG() * I.floors), rooms = I.rooms[k] || []; if (!rooms.length) continue;
+      var R = pick(rooms), lx = rnd(R.x0 + 0.6, R.x1 - 0.6), lz = rnd(R.z0 + 0.6, R.z1 - 0.6);
+      if ((I.rects[k] || []).some(function (r) { return lx > r.x0 - margin && lx < r.x1 + margin && lz > r.z0 - margin && lz < r.z1 + margin; })) continue;
+      var w = lw(I, lx, lz); return { x: w[0], z: w[1], lv: k };
+    }
+    return null;
+  }
   /* a collapsed building: broken wall stubs, rubble, fallen slabs, open to the sky */
   function ruinBlock(bx, bz, smoke) {
     var w = 14, d = 14, x0 = bx - w / 2, x1 = bx + w / 2, z0 = bz - d / 2, z1 = bz + d / 2, gy = 0.25;
@@ -1257,7 +1567,7 @@ Rebirth.start(function () {
     surface('sidewalk', [[curbMat, 0x6a6a6a, 1, 1]].concat(OSM ? [[OSM_PAVEM, 0x7a7a7a, 1, 1]] : []));
     surface('concrete', [[concreteM, 0x727070, 1, 1]]);
     surface('brick', [[brickM, 0x8a7a74, 1, 1.2]]);
-    surface('plaster', [[plasterM, 0x8a867a, 1, 1]]);
+    surface('plaster', function () { return [[plasterM, 0x8a867a, 1, 1]].concat(Object.keys(INT_WALL).map(function (k) { return [INT_WALL[k], INT_TINT[k] || 0x8a867a, 1, 1]; })); });
     surface('tiles', [[floorM, 0x6a6862, 1, 1]].concat(OSM ? [[OSM_PLAZAM, 0x6a645c, 1, 1]] : []));
     surface('rust', [[rustM, 0x9a8a80, 1, 1], [charM, 0x2a2624, 1, 1]]);
     if (!USE_MODELS) return; // reflections and scanned props are for High and up
@@ -1473,13 +1783,13 @@ Rebirth.start(function () {
     var alive = 0; for (var k = 0; k < zombies.length; k++) if (!zombies[k].dead) alive++;
     interiors.forEach(function (I) {
       var dP = minPlayerDist(I.x, I.z);
-      if (!I.stocked) { I.stocked = true; stockInterior(I, I.kind === 'ruin' ? 3 : I.w * I.d > 150 ? 6 : I.w * I.d > 70 ? 4 : 2); }
+      if (!I.stocked && (!I.v2 || I.built)) { I.stocked = true; stockInterior(I, I.kind === 'ruin' ? 3 : I.w * I.d > 150 ? 6 : I.w * I.d > 70 ? 4 : 2); }
       I.restock -= dt;
       if (I.restock <= 0) { I.restock = 150 * (1 - 0.6 * pm('b3')); var have = loot.filter(function (l) { return l.home === I; }).length; if (have < 2 && dP > 35) stockInterior(I, 2); }
       I.cool -= dt;
       if (running && I.cool <= 0 && dP < 22 && alive < 45 && (!NET.on || NET.host)) {
         I.cool = 140; var n = I.kind === 'ruin' ? 1 + (RNG() < 0.5 ? 1 : 0) : I.w * I.d > 150 ? 2 + (RNG() < 0.5 ? 1 : 0) : 1;
-        for (var z = 0; z < n; z++) { var sp = freeSpot(I, 0.6); if (sp && Math.hypot(sp.x - P.x, sp.z - P.z) > 4) { var zz = spawnZombie(undefined, sp.x, sp.z, 0.01, 0.2); if (zz) zz.lurker = true; } }
+        for (var z = 0; z < n; z++) { var sp = I.v2 ? freeSpot2(I, 0.6) : freeSpot(I, 0.6); if (sp && Math.hypot(sp.x - P.x, sp.z - P.z) > 4) { var zz = spawnZombie(undefined, sp.x, sp.z, 0.01, 0.2, sp.lv); if (zz) zz.lurker = true; } }
       }
     });
   }
@@ -1490,15 +1800,15 @@ Rebirth.start(function () {
   }
   function stockOnce(I, n, tbl) {
     for (var i = 0; i < n; i++) {
-      var sp = freeSpot(I, 0.35); if (!sp) continue;
+      var sp = I.v2 ? freeSpot2(I, 0.35) : freeSpot(I, 0.35); if (!sp) continue;
       var r = RNG(), acc = 0, kind = tbl[0][0];
       for (var j = 0; j < tbl.length; j++) { acc += tbl[j][1]; if (r < acc) { kind = tbl[j][0]; break; } }
-      dropLoot(sp.x, sp.z, kind); var l = loot[loot.length - 1]; l.x = sp.x; l.z = sp.z; l.m.position.x = sp.x; l.m.position.z = sp.z; l.keep = true; l.home = I;
+      dropLoot(sp.x, sp.z, kind, undefined, undefined, sp.lv || 0); var l = loot[loot.length - 1]; l.x = sp.x; l.z = sp.z; l.m.position.x = sp.x; l.m.position.z = sp.z; l.keep = true; l.home = I;
     }
   }
-  function clearPath(x1, z1, x2, z2) {
+  function clearPath(x1, z1, x2, z2, y) {
     var L = Math.hypot(x2 - x1, z2 - z1), n = Math.ceil(L / 0.3);
-    for (var k = 1; k < n; k++) { var t = k / n; if (blocked(x1 + (x2 - x1) * t, 1.0, z1 + (z2 - z1) * t)) return false; }
+    for (var k = 1; k < n; k++) { var t = k / n; if (blocked(x1 + (x2 - x1) * t, y || 1.0, z1 + (z2 - z1) * t)) return false; }
     return true;
   }
   function addFluoro() { cosmetic(addFluoro2); }
@@ -1681,7 +1991,7 @@ Rebirth.start(function () {
       var q = p.map(function (pt, i) { var a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [pt[0] - dz / l * o, pt[1] + dx / l * o]; });
       flatStrip(q, 0.05, 0.05, railSteel, 2, false); }); });
     // buildings: real footprints and heights. Small ones can be blown up; a few are already rubble; some open up inside
-    var OPEN_MAX = 70, opened = 0, BMAT = [];
+    var OPEN_MAX = 110, opened = 0, BMAT = [];
     D.buildings.forEach(function (b, bi) {
       var p = osmPts(b.p); if (p.length < 3) return;
       var c = polyCentroid(p), ar = Math.abs(polyArea(p)), h = b.h, r = RNG(), f = pick(facades);
@@ -1694,9 +2004,9 @@ Rebirth.start(function () {
         if (r < 0.02) OSMW.smoke.push([c[0], c[1]]);
         return;
       }
-      if (axis && opened < OPEN_MAX && ob.fill > 0.88 && ob.len >= 7 && ob.wid >= 7 && ob.len <= 24 && ob.wid <= 24 && h <= 26 && r > 0.55) {
-        var w = Math.abs(ob.ux) > 0.996 ? ob.len : ob.wid, d = Math.abs(ob.ux) > 0.996 ? ob.wid : ob.len;
-        openBuilding(ob.x, ob.z, w, d, h, ob.x, ob.z); opened++; return;
+      var near0 = Math.hypot(c[0] - OSMW.sx, c[1] - OSMW.sz) < 320;
+      if (opened < OPEN_MAX && ob.fill > 0.86 && ob.len >= 9 && ob.wid >= 7 && ob.len <= 40 && ob.wid <= 30 && h >= 5 && r > (near0 ? 0.25 : 0.7)) {
+        openBuilding2(ob, h, b); opened++; return;
       }
       var col = polyCol(p, h);
       if (ar < 900 && h <= 30) {   // a building explosions can bring down
@@ -2463,7 +2773,7 @@ Rebirth.start(function () {
   function W() { return WEAPONS[P.weapon]; }
   function magSize(id) { return Math.round(WEAPONS[id].mag * P.magMul * (1 + pm('o2'))); }
   function money(s) { var d = Math.floor(s / 1e6), g = Math.floor(s % 1e6 / 1000), r = s % 1000; return (d ? d + ' diamond ' : '') + (g || d ? g + ' gold ' : '') + r + ' silver'; }
-  var P = { maxHp: 100, inv: newInv(), weapon: 'pistol', magMul: 1, dmgMul: 1, reloadMul: 1, x: OSM ? SHOP.x + 2 : 0, z: OSM ? SHOP.z + 3 : 2, y: 0, hp: 100, face: Math.PI, phase: 0, mag: 12, reload: 0, cool: 0, aimT: 0, hurtT: 0 };
+  var P = { lv: 0, maxHp: 100, inv: newInv(), weapon: 'pistol', magMul: 1, dmgMul: 1, reloadMul: 1, x: OSM ? SHOP.x + 2 : 0, z: OSM ? SHOP.z + 3 : 2, y: 0, hp: 100, face: Math.PI, phase: 0, mag: 12, reload: 0, cool: 0, aimT: 0, hurtT: 0 };
   var yaw = Math.PI, pitch = -0.12, firstPerson = false, lightOn = true;
   var zombies = [], decals = [], kills = 0, time = 0, spawnT = 0.3, running = false, paused = true, msgT = 0, fpsS = 60, recoil = 0;
   var hud = document.getElementById('hud'), msg = document.getElementById('msg'), hurtEl = document.getElementById('hurt');
@@ -2506,6 +2816,10 @@ Rebirth.start(function () {
     return [bx, bz, bd];
   }
   function collideOne(p, r, c) {
+    if (c.slab) return;   // floors and ceilings stop bullets and the camera, never your feet
+    var py = p.y || 0;
+    if (c.y0 !== undefined && py + 1.0 < c.y0) return;   // it's above you (a floor up, a lintel, a ceiling)
+    if (py + 0.25 > c.h) return;                         // you're above it (standing on the floor over it)
     if (c.poly) {
       if (p.x < c.x0 - r || p.x > c.x1 + r || p.z < c.z0 - r || p.z > c.z1 + r) return;
       var e = polyEdge(c, p.x, p.z), inside = polyIn(c, p.x, p.z);
@@ -2534,12 +2848,12 @@ Rebirth.start(function () {
   }
   function collide(p, r, skip) {
     var L = chAt(p.x, p.z), i, c;
-    for (i = 0; i < L.length; i++) { c = L[i]; if (c === skip || c.y0) continue; collideOne(p, r, c); }
-    for (i = 0; i < CH.dyn.length; i++) { c = CH.dyn[i]; if (c === skip || c.y0) continue; collideOne(p, r, c); }
+    for (i = 0; i < L.length; i++) { c = L[i]; if (c === skip) continue; collideOne(p, r, c); }
+    for (i = 0; i < CH.dyn.length; i++) { c = CH.dyn[i]; if (c === skip) continue; collideOne(p, r, c); }
   }
   function blockedBy(c, x, y, z) {
     if (c.poly) return x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.h && polyIn(c, x, z);
-    if (c.ang !== undefined) { var dx = x - c.x, dz = z - c.z, co = Math.cos(c.ang), si = Math.sin(c.ang); return Math.abs(co * dx - si * dz) < c.hw && Math.abs(si * dx + co * dz) < c.hd && y < c.h; }
+    if (c.ang !== undefined) { if (c.y0 > y) return false; var dx = x - c.x, dz = z - c.z, co = Math.cos(c.ang), si = Math.sin(c.ang); return Math.abs(co * dx - si * dz) < c.hw && Math.abs(si * dx + co * dz) < c.hd && y < c.h; }
     return x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.h && !(c.y0 > y);
   }
   function blocked(x, y, z) {
@@ -2582,7 +2896,7 @@ Rebirth.start(function () {
     var mr = RNG(); h.missing = mr < 0.08 ? [pick(['UpperArmL', 'UpperArmR'])] : mr < 0.22 ? [pick(['LowerArmL', 'LowerArmR'])] : [];
     return z;
   }
-  function spawnZombie(force, ax, az, dmin, dmax) {
+  function spawnZombie(force, ax, az, dmin, dmax, lv) {
     var z = createZombie(force), h = z.h; z.id = ++NET.zid;
     for (var tries = 0; tries < 12; tries++) {
       var a = RNG() * Math.PI * 2, d = ax !== undefined ? rnd(dmin || 4, dmax || 9) : rnd(15, 26), cx0 = ax !== undefined ? ax : P.x, cz0 = ax !== undefined ? az : P.z, p = { x: cx0 + Math.cos(a) * d, z: cz0 + Math.sin(a) * d };
@@ -2590,8 +2904,8 @@ Rebirth.start(function () {
       var pcell = ncell(p.x, p.z);
       if (navP.cell >= 0 && (pcell < 0 || !isFinite(navP.d[pcell]))) continue;
       if (ax === undefined && minPlayerDist(p.x, p.z) < 15) continue;
-      if (blocked(p.x, 0.5, p.z) || isSafe(p.x, p.z) || Math.hypot(p.x - safeC().x, p.z - safeC().z) < SAFE_R + 4) continue;
-      z.x = p.x; z.z = p.z; z.yaw = Math.atan2(P.x - p.x, P.z - p.z);
+      if (blocked(p.x, (lv ? interiorAt(p.x, p.z) ? interiorAt(p.x, p.z).g0 + lv * FH : 0 : 0) + 0.5, p.z) || isSafe(p.x, p.z) || Math.hypot(p.x - safeC().x, p.z - safeC().z) < SAFE_R + 4) continue;
+      z.x = p.x; z.z = p.z; z.yaw = Math.atan2(P.x - p.x, P.z - p.z); z.lv = lv || 0; z.y = heightFor(z);
       h.root.position.set(z.x, 0, z.z); scene.add(h.root); zombies.push(z); Rebirth.emit('zombieSpawned', z); return z;
     }
     return null;
@@ -2602,13 +2916,13 @@ Rebirth.start(function () {
   var AW_SUS = 0.3, AW_CHASE = 0.66;
   function senseZ(z, d, dt) {
     if (inSafe || shielded()) { z.aw = Math.max(0, z.aw - dt * 0.5); return; }
-    if (d < 3.2) { z.aw = 1; z.hx = P.x; z.hz = P.z; return; }
-    var R = STL.noise * 0.6, heard = d < R;
+    if (d < 3.2 && (z.lv || 0) === (P.lv || 0)) { z.aw = 1; z.hx = P.x; z.hz = P.z; return; }
+    var other = (z.lv || 0) !== (P.lv || 0), R = STL.noise * 0.6 * (other ? 0.5 : 1), heard = d < R;   // through a floor you're heard less and never seen
     z.seeT = (z.seeT || 0) - dt;
     if (z.seeT <= 0) {   // eyesight, checked a few times a second: shorter when you crouch, longer with your flashlight on or in a car
       z.seeT = 0.25 + Math.random() * 0.1;
       var sr = 15 * (1 - 0.4 * pm('s1')) * (1 - 0.45 * STL.ck) * (lightOn ? 1.35 : 1) * (drive ? 1.6 : 1);
-      z.sees = d < sr && los(z.x, z.z, P.x, P.z); z.seeK = z.sees ? 1 - d / sr : 0;
+      z.sees = !other && d < sr && los(z.x, z.z, P.x, P.z); z.seeK = z.sees ? 1 - d / sr : 0;
     }
     if (z.sees) { z.aw = Math.min(1, z.aw + dt * (0.45 + 1.8 * z.seeK)); z.hx = P.x; z.hz = P.z; }
     if (heard) { z.aw = Math.min(1, z.aw + dt * 1.2 * (1 - d / R)); z.hx = P.x; z.hz = P.z; }
@@ -2795,12 +3109,13 @@ Rebirth.start(function () {
   var LOOT = Rebirth.content.loot, RARITY = LOOT.rarity;   // content/items/loot.js
   var RAR_NAME = ['Common', 'Uncommon', 'Rare', 'Epic'], RAR_COL = [0x8a8f92, 0x5fd07a, 0x4c8fe0, 0xb070e0];
   var rarRing = new T.RingGeometry(0.22, 0.3, 20), rarMats = RAR_COL.map(function (c) { return new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, side: T.DoubleSide, depthWrite: false }); });
-  function dropLoot(x, z, kind, pt, n) {
+  function dropLoot(x, z, kind, pt, n, lv) {
     var m = new T.Mesh(lootGeo[kind], kind === 'part' ? new T.MeshBasicMaterial({ color: PARTCOL[pt] || 0xffffff }) : lootMat[kind]);
     var lx = x + rnd(-0.7, 0.7), lz = z + rnd(-0.7, 0.7), rr = RARITY[kind] || 0;
     if (rr > 0) { var ring = new T.Mesh(rarRing, rarMats[rr]); ring.rotation.x = -Math.PI / 2; ring.position.y = -0.3; m.add(ring); if (rr === 3) ring.scale.setScalar(1.5); }
-    m.position.set(lx, groundY(lx, lz) + 0.35, lz); scene.add(m);
-    loot.push({ m: m, kind: kind, pt: pt, n: n || 1, x: lx, z: lz, t: RNG() * 6, age: 0 });
+    var lo = { x: lx, z: lz, lv: lv || 0 }, yb = heightFor(lo); if (lo.lv !== (lv || 0)) { lo.lv = lv || 0; yb = INT2.length && interiorAt(lx, lz) ? interiorAt(lx, lz).g0 + lo.lv * FH : yb; }
+    m.position.set(lx, yb + 0.35, lz); scene.add(m);
+    loot.push({ m: m, kind: kind, pt: pt, n: n || 1, x: lx, z: lz, t: RNG() * 6, age: 0, lv: lo.lv, yb: yb });
   }
   var KINDS = ['scrap', 'ammo', 'meds', 'vparts', 'cans', 'gem', 'tooth', 'part'];
   // what one zombie drops: the same list for every player
@@ -2843,13 +3158,13 @@ Rebirth.start(function () {
   function updateLoot(dt) {
     for (var i = loot.length - 1; i >= 0; i--) {
       var l = loot[i]; l.t += dt; l.age += dt;
-      l.m.rotation.y += dt * 2; l.m.position.y = groundY(l.x, l.z) + 0.35 + Math.sin(l.t * 3) * 0.06;
+      l.m.rotation.y += dt * 2; l.m.position.y = (l.yb !== undefined ? l.yb : groundY(l.x, l.z)) + 0.35 + Math.sin(l.t * 3) * 0.06;
       var ld = wdist(l.x, l.z, P.x, P.z);
       if (l.dropped && ld > lootR() + 1) l.dropped = false;
-      if (ld < lootR() && !l.pull && !l.dropped) { l.chk = (l.chk || 0) - dt; if (l.chk <= 0) { l.chk = 0.25; if (clearPath(l.x, l.z, P.x, P.z)) l.pull = true; } }
+      if (ld < lootR() && !l.pull && !l.dropped && (l.lv || 0) === (P.lv || 0)) { l.chk = (l.chk || 0) - dt; if (l.chk <= 0) { l.chk = 0.25; if (clearPath(l.x, l.z, P.x, P.z, (l.yb || 0) + 1.0)) l.pull = true; } }
       if (l.pull) {
         var k = Math.min(1, dt * 9); l.x += (P.x - l.x) * k; l.z += (P.z - l.z) * k; l.m.position.x = l.x; l.m.position.z = l.z;
-        l.m.position.y = groundY(l.x, l.z) + 0.6 + Math.sin(l.t * 3) * 0.06;
+        l.m.position.y = P.y + 0.6 + Math.sin(l.t * 3) * 0.06;
         if (ld < 0.7 || (l.age > 180 && !l.keep)) { pickUp(l); scene.remove(l.m); loot.splice(i, 1); continue; }
         continue;
       }
@@ -3348,7 +3663,7 @@ Rebirth.start(function () {
     var R = loud * 0.6;
     zombies.forEach(function (q) { if (q.dead || q.aw === undefined) return; var d = Math.hypot(q.x - x, q.z - z); if (d < R) { q.aw = Math.max(q.aw, 0.42 + 0.5 * (1 - d / R)); q.hx = x; q.hz = z; } });
   }
-  function inBldg(x, z) { for (var i = 0; i < interiors.length; i++) { var I = interiors[i]; if (x > I.x0 && x < I.x1 && z > I.z0 && z < I.z1) return true; } return false; }
+  function inBldg(x, z) { if (INT2.length && interiorAt(x, z)) return true; for (var i = 0; i < interiors.length; i++) { if (interiors[i].v2) continue; var I = interiors[i]; if (x > I.x0 && x < I.x1 && z > I.z0 && z < I.z1) return true; } return false; }
   function adsWanted() { return (ads.hold || ads.toggle || pad.lt > 0.35) && running && !paused && !drive && !openPanel() && !W().melee && P.hp > 0 && !(P.reload > 0); }
   function setAdsToggle(v) { ads.toggle = v; aimBtnEl.className = 'btn' + (v ? ' on' : ''); }
   function lookSens() { return camera.fov / BASE_FOV; }   // slower look while zoomed in
@@ -3442,7 +3757,7 @@ Rebirth.start(function () {
       h.LA.sh.rotation.x *= 0.62; h.RA.sh.rotation.x *= 0.62; h.LA.sh.rotation.z *= 0.5; h.RA.sh.rotation.z *= 0.5;
       h.torso.rotation.x *= 0.75; h.neck.rotation.x *= 0.7;
     }
-    h.root.position.set(z.x, groundY(z.x, z.z), z.z); h.root.rotation.y = z.yaw;
+    h.root.position.set(z.x, z.y !== undefined ? z.y : groundY(z.x, z.z), z.z); h.root.rotation.y = z.yaw;
   }
   function zKill(z) {
     if (NET.on && !NET.host) { if (!z.pend) { z.pend = true; z.pendT = 0; netHit(z, 9999); } return; }
@@ -3502,7 +3817,7 @@ Rebirth.start(function () {
     var best = null, bt = maxT, part = null, seg = null, t0 = minT || 0.3;
     zombies.forEach(function (z) {
       if (z.dead || skip.indexOf(z) >= 0 || z.hidden) return;
-      var h = z.h, sc = h.root.scale.x, gy = groundY(z.x, z.z), shx = z.x - (o.x + wd(o.x, z.x)), shz = z.z - (o.z + wd(o.z, z.z));
+      var h = z.h, sc = h.root.scale.x, gy = z.y !== undefined ? z.y : groundY(z.x, z.z), shx = z.x - (o.x + wd(o.x, z.x)), shz = z.z - (o.z + wd(o.z, z.z));
       if (shx || shz) { o = { x: o.x + shx, y: o.y, z: o.z + shz }; }
       // quick reject with a generous cylinder
       var ox = o.x - z.x, oz = o.z - z.z, a = d.x * d.x + d.z * d.z, R = 1.1 * sc, b = 2 * (ox * d.x + oz * d.z), c = ox * ox + oz * oz - R * R, disc = b * b - 4 * a * c;
@@ -4122,7 +4437,7 @@ Rebirth.start(function () {
   function update(dt) {
     time += dt;
     if (Rebirth.hooks.tick) Rebirth.emit('tick', dt);
-    updateNav(); updateRuins(dt); checkOverload(); updateForgeBtn();
+    if (INT2.length) updateInteriors(); updateNav(); updateRuins(dt); checkOverload(); updateForgeBtn();
     // movement
     var mx = joy.dx + pad.lx, my = joy.dy + pad.ly;
     if (keys.w || keys.arrowup) my -= 1; if (keys.s || keys.arrowdown) my += 1;
@@ -4152,7 +4467,8 @@ Rebirth.start(function () {
       var st = Math.max(-1, Math.min(1, joy.dx + pad.lx + (keys.d || keys.arrowright ? 1 : 0) - (keys.a || keys.arrowleft ? 1 : 0)));
       driveUpdate(dt, st, -thr); ml = 0;
     } else { P.x += vx * spd * dt; P.z += vz * spd * dt; collide(P, 0.35); wrapP(P); }
-    P.y += (groundY(P.x, P.z) - P.y) * Math.min(1, dt * 12);
+    P.y += ((drive ? groundY(P.x, P.z) : heightFor(P)) - P.y) * Math.min(1, dt * 12);
+    if (drive) P.lv = 0;
     if (ml > 0.1) P.phase += dt * 9 * ml;
     var targetFace = P.aimT > 0 || firstPerson ? yaw : (ml > 0.1 ? Math.atan2(vx, vz) : P.face);
     P.face += angDiff(targetFace, P.face) * Math.min(1, dt * 12);
@@ -4204,6 +4520,15 @@ Rebirth.start(function () {
       var nv;
       if (hunting) nv = (seam && !onBase) ? [dx / d, dz / d] : steer(z, onBase ? base.x : tgx, onBase ? base.z : tgz, onBase ? navH : (tg ? tg.field : navP), dt);
       else nv = idleMove(z, dt);
+      // inside a building with floors: walk its floor plan, and take the stairs to reach you
+      if (hunting && !onBase && INT2.length) {
+        var tlv = tg ? (tg.lv || 0) : (P.lv || 0), zI = interiorAt(z.x, z.z);
+        if (zI && ((z.lv || 0) > 0 || tlv !== (z.lv || 0))) {
+          var lg = (z.lv || 0) === tlv ? [tgx, tgz] : levelGoal(z, tlv);
+          if (lg && lg.direct) { var sdx = wd(z.x, lg[0]), sdz = wd(z.z, lg[1]), sdl = Math.hypot(sdx, sdz) || 1; nv = [sdx / sdl, sdz / sdl]; z.direct = false; }
+          else if (lg) { var fdr = floorDir(zI, z.lv || 0, z.x, z.z, lg[0], lg[1]); if (fdr) { nv = fdr; z.direct = false; } }
+        }
+      }
       var mvx = nv[0], mvz = nv[1];
       z.yaw += angDiff(Math.atan2(mvx, mvz), z.yaw) * Math.min(1, dt * 5);
       var sp = z.stag > 0 || z.stun > 0 ? 0 : z.sp; z.stag -= dt; if (z.stun > 0) z.stun -= dt;
@@ -4222,14 +4547,15 @@ Rebirth.start(function () {
         var ox = z.x - o.x, oz = z.z - o.z, od = Math.hypot(ox, oz), mn = z.r + o.r;
         if (od < mn && od > 1e-4) { z.x += ox / od * (mn - od) * 0.5; z.z += oz / od * (mn - od) * 0.5; }
       }
-      collide(z, z.r); wrapP(z);
+      collide(z, z.r); wrapP(z); z.y = heightFor(z);
       if (walls.length) wallHits(z, dt);
       var szc = safeC(), szx = z.x - szc.x, szz = z.z - szc.z, szd = Math.hypot(szx, szz) || 1, szm = SAFE_R + z.r;
       if (szd < szm) { z.x = szc.x + szx / szd * szm; z.z = szc.z + szz / szd * szm; }
       if (bubbleList.length) pushFromBubbles(z);
       z.atk -= dt; z.lunge = Math.max(0, z.lunge - dt * 4);
-      if (tg && d < 1.25 + z.r && z.atk <= 0 && !tg.safe) { z.atk = z.ai === 'runner' ? 0.8 : 1.15; z.lunge = 1; netDamage(tg.peer, z.dmg); }
-      else if (!tg && d < 1.25 + z.r && z.atk <= 0 && !inSafe && !shielded()) {
+      var sameFloor = Math.abs((z.y || 0) - (tg ? (tg.y || 0) : P.y)) < 1.6;
+      if (tg && sameFloor && d < 1.25 + z.r && z.atk <= 0 && !tg.safe) { z.atk = z.ai === 'runner' ? 0.8 : 1.15; z.lunge = 1; netDamage(tg.peer, z.dmg); }
+      else if (!tg && sameFloor && d < 1.25 + z.r && z.atk <= 0 && !inSafe && !shielded()) {
         z.atk = z.ai === 'runner' ? 0.8 : 1.15; z.lunge = 1;
         if (drive) { drive.hp -= z.dmg * 0.5 * (1 - pm('v4')); } else zombieHitsYou(z, z.dmg);
         if (P.hp <= 0) { onDeath(); return; }
@@ -4598,7 +4924,7 @@ Rebirth.start(function () {
     g.fillStyle = '#2a2622'; for (var ry = -12; ry < WH; ry += 24) g.fillRect(-108 - 8.3, ry - 8.3, 16.6, 16.6); // rail yards
     g.fillStyle = '#7a6a52'; for (var ry2 = -12; ry2 < WH; ry2 += 24) { g.fillRect(-108 - 3.9, ry2 - 8.5, 0.6, 17); g.fillRect(-108 + 3.3, ry2 - 8.5, 0.6, 17); }
     }
-    g.fillStyle = '#1e232b'; interiors.forEach(function (I) { if (near(I.x - I.w / 2, I.x + I.w / 2, I.z - I.d / 2, I.z + I.d / 2)) g.fillRect(I.x - I.w / 2, I.z - I.d / 2, I.w, I.d); });
+    g.fillStyle = '#1e232b'; interiors.forEach(function (I) { if (!near(I.x - I.w, I.x + I.w, I.z - I.d, I.z + I.d)) return; if (I.corners) { g.beginPath(); I.corners.forEach(function (q, i) { if (i) g.lineTo(q[0], q[1]); else g.moveTo(q[0], q[1]); }); g.closePath(); g.fill(); } else g.fillRect(I.x - I.w / 2, I.z - I.d / 2, I.w, I.d); });
     g.fillStyle = '#4a505a';
     colliders.forEach(function (c) { if (!c.tower || !near(c.x - 9, c.x + 9, c.z - 9, c.z + 9)) return; var co = Math.cos(c.ang), si = Math.sin(c.ang);
       g.beginPath(); [[-c.hw, -c.hd], [c.hw, -c.hd], [c.hw, c.hd], [-c.hw, c.hd]].forEach(function (q, i) { var x = c.x + co * q[0] + si * q[1], z = c.z - si * q[0] + co * q[1]; if (i) g.lineTo(x, z); else g.moveTo(x, z); }); g.closePath(); g.fill(); });
@@ -4705,7 +5031,7 @@ Rebirth.start(function () {
         P.inv = newInv(); P.inv.meds = 0; P.inv.ammo.pistol = 0; P.inv.mags.pistol = 6; P.weapon = 'pistol'; setGunModel();
         if (keepK > 0 && backpack) { ['silver', 'scrap', 'gem'].forEach(function (k) { var n = Math.floor((old[k] || 0) * keepK); P.inv[k] += n; backpack.c[k] = Math.max(0, (backpack.c[k] || 0) - n); }); }
         P.inf = null; P.healQ = 0;
-        P.hp = P.maxHp; P.reload = 0; P.x = SHOP.x + 1.5; P.z = SHOP.z + 1.5;
+        P.hp = P.maxHp; P.reload = 0; P.x = SHOP.x + 1.5; P.z = SHOP.z + 1.5; P.lv = 0; P.y = 0;
         document.getElementById('over').style.display = 'none'; paused = false;
         if (SANDBOX) applySandbox();
       };
@@ -5539,8 +5865,8 @@ Rebirth.start(function () {
   function r2(v) { return Math.round(v * 100) / 100; }
   function allPlayers() {
     var out = [];
-    if (running && P.hp > 0) out.push({ x: P.x, z: P.z, local: true, safe: inSafe });
-    for (var k in NET.remotes) { var R = NET.remotes[k]; out.push({ x: R.x, z: R.z, peer: k, safe: R.safe }); }
+    if (running && P.hp > 0) out.push({ x: P.x, z: P.z, local: true, safe: inSafe, lv: P.lv || 0, y: P.y });
+    for (var k in NET.remotes) { var R = NET.remotes[k]; out.push({ x: R.x, z: R.z, peer: k, safe: R.safe, lv: R.pr && R.pr.lv || 0, y: R.y || 0 }); }
     return out;
   }
   function minPlayerDist(x, z) { var m = wdist(x, z, P.x, P.z); for (var k in NET.remotes) m = Math.min(m, wdist(x, z, NET.remotes[k].x, NET.remotes[k].z)); return m; }
@@ -5555,7 +5881,7 @@ Rebirth.start(function () {
     var best = null, bd = 1e9;
     allPlayers().forEach(function (p) { var d = wdist(p.x, p.z, z.x, z.z) + (p.safe ? 1000 : 0); if (d < bd) { bd = d; best = p; } });
     if (!best || best.local) return null;
-    return { x: best.x, z: best.z, peer: best.peer, safe: best.safe, field: remoteField(best.peer, best.x, best.z) };
+    return { x: best.x, z: best.z, peer: best.peer, safe: best.safe, lv: best.lv, y: best.y, field: remoteField(best.peer, best.x, best.z) };
   }
   function netHit(z, dmg) { NET.hits.push([++NET.hseq, z.id, Math.round(dmg)]); if (NET.hits.length > 30) NET.hits.shift(); }
   function netShot(a, b) { if (!NET.on) return; NET.shots.push([++NET.sseq, r1(a.x), r1(a.y), r1(a.z), r1(b.x), r1(b.y), r1(b.z)]); if (NET.shots.length > 8) NET.shots.shift(); }
@@ -5571,7 +5897,7 @@ Rebirth.start(function () {
       if (!z.id) z.id = ++NET.zid;
       var nd = 1e9; pl.forEach(function (p) { nd = Math.min(nd, Math.hypot(p.x - z.x, p.z - z.z)); });
       if (nd > 60 || arr.length >= 50) return;
-      arr.push([z.id, ZT.indexOf(z.type), r1(z.x), r1(z.z), r2(z.yaw || 0), Math.max(0, Math.round(z.hp)), (z.dead ? 1 : 0) | (z.lunge > 0.3 ? 2 : 0) | (z.stag > 0 ? 4 : 0) | (z.ring > 0 ? 8 : 0)]);
+      arr.push([z.id, ZT.indexOf(z.type), r1(z.x), r1(z.z), r2(z.yaw || 0), Math.max(0, Math.round(z.hp)), (z.dead ? 1 : 0) | (z.lunge > 0.3 ? 2 : 0) | (z.stag > 0 ? 4 : 0) | (z.ring > 0 ? 8 : 0), z.lv || 0]);
     });
     return arr;
   }
@@ -5579,7 +5905,7 @@ Rebirth.start(function () {
     var live = running && document.getElementById('over').style.display !== 'flex';
     var o = { g: live ? 1 : 0, n: myName, hp: Math.max(0, Math.ceil(P.hp)), mh: P.maxHp, p: [r1(P.x), r1(P.z), r2(P.y), r2(P.face), r2(pitch)], m: r1(NET.spd), a: P.aimT > 0 ? 1 : 0, w: P.weapon, sf: inSafe || shielded() ? 1 : 0, bb: shielded() ? 1 : 0,
       dr: drive ? [carList.indexOf(drive), r1(drive.x), r1(drive.z), r2(drive.ang)] : 0, sh: NET.shots, hi: NET.hits,
-      ab: r2(Math.atan2(camDir.z, camDir.x)), k: PVP.k || undefined,
+      ab: r2(Math.atan2(camDir.z, camDir.x)), k: PVP.k || undefined, lv: P.lv || 0,
       dz: bldgs.filter(function (b) { return b.stage >= 3; }).map(function (b) { return b.i; }).slice(-60), dc: carList.filter(function (c) { return c.burnt; }).map(function (c) { return carList.indexOf(c); }).slice(-40) };
     if (NET.host && live) { o.zs = zState(); o.zd = NET.dmg; o.zk = NET.kills; o.ac = SENT.flags; } else { o.zs = null; o.zd = null; o.zk = null; o.ac = null; }
     o.hi = NET.hits.slice(-16);
@@ -5682,7 +6008,7 @@ Rebirth.start(function () {
         z = createZombie(ZT[e[1]] || 'walker'); z.id = id; z.x = e[2]; z.z = e[3]; z.yaw = e[4];
         z.h.root.position.set(z.x, groundY(z.x, z.z), z.z); scene.add(z.h.root); zombies.push(z); NET.pup[id] = z;
       }
-      z.tx = e[2]; z.tz = e[3]; z.tyaw = e[4]; if (!z.pend) z.hp = e[5]; z.fl = e[6];
+      z.tx = e[2]; z.tz = e[3]; z.tyaw = e[4]; if (!z.pend) z.hp = e[5]; z.fl = e[6]; z.lv = e[7] || 0;
       if ((e[6] & 1) && !z.dead) { z.dead = true; z.deadT = 0; }
     });
     for (var k in NET.pup) if (!seen[k]) { var q = NET.pup[k]; if (!q.dead) q.gone = true; delete NET.pup[k]; }
@@ -5702,7 +6028,7 @@ Rebirth.start(function () {
       if (z.tx === undefined) continue;
       var ox = z.x, oz = z.z, k = Math.min(1, dt * 8);
       if (Math.abs(z.tx - z.x) > 20 || Math.abs(z.tz - z.z) > 20) { z.x = z.tx; z.z = z.tz; }
-      z.x += (z.tx - z.x) * k; z.z += (z.tz - z.z) * k; z.yaw += angDiff(z.tyaw, z.yaw) * k;
+      z.x += (z.tx - z.x) * k; z.z += (z.tz - z.z) * k; z.yaw += angDiff(z.tyaw, z.yaw) * k; var plv = z.lv; z.y = heightFor(z); z.lv = plv;
       var mv = Math.hypot(z.x - ox, z.z - oz) / Math.max(dt, 1e-3);
       z.lunge = z.fl & 2 ? 1 : Math.max(0, z.lunge - dt * 4); z.stag = z.fl & 4 ? 0.1 : 0; z.ring = z.fl & 8 ? 1 : 0;
       if (z.ai === 'stalker') { z.hidden = Math.hypot(z.x - P.x, z.z - P.z) > 9 * (1 + pm('s9')) && !ultOn('scout'); h.root.visible = !z.hidden; }
@@ -5828,7 +6154,7 @@ Rebirth.start(function () {
       }
       E.vis = vis; E.car = e[6] >= 0 ? carList[e[6]] : null;
       if (Math.abs(x - E.x) > 20 || Math.abs(z - E.z) > 20) { E.x = x; E.z = z; }
-      E.x += (x - E.x) * k; E.z += (z - E.z) * k; E.y = groundY(E.x, E.z); E.face += angDiff(e[3], E.face) * k;
+      E.x += (x - E.x) * k; E.z += (z - E.z) * k; E.y = e[7] !== undefined ? e[7] : groundY(E.x, E.z); E.face += angDiff(e[3], E.face) * k;
       if (E.car) { setCarPose(E.car, E.x, E.z, e[3], k); E.h.root.visible = false; return; }
       E.h.root.visible = vis;
       var ml = Math.min(1, (e[4] || 0) / 4.2); E.phase += dt * 9 * ml;

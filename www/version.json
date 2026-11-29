@@ -1,6 +1,6 @@
 {
-"version": "0.10.0",
-"build": 202611291343,
+"version": "0.11.0",
+"build": 202611291443,
 "files": {
 "MODDING.md": [
 9109,
@@ -295,8 +295,8 @@
 "7ede050f36ae83f2993aa0770d9b9b351b8d5ac3f25502570c1f3dff285cb8e5"
 ],
 "content/README.md": [
-1088,
-"1edf540802d5eac1d5e069a6bfdc98bc63d558d7c0403a8f93e69938e228ba29"
+1203,
+"772498442a8686bd8fee2afa83f9c50cc3e8b6037337e6361ea4ea7c021d1344"
 ],
 "content/characters/characters.js": [
 839,
@@ -319,8 +319,8 @@
 "af4d04dc28744cb887aa048bf7bb597e7c215722ee1fa49e45ac74d4bba1351f"
 ],
 "content/world/building-themes.js": [
-1260,
-"bbf5ecbbeac6f055af38dcb8af26e5e68f6dadfff54511ddf7476b5ee75096f1"
+1975,
+"6c7c6c065a6ecc03c225c8c879975c1ff52b85e013c4a09c960f6601ba92f82a"
 ],
 "content/world/buildings/civicPark.js": [
 1664,
@@ -343,8 +343,8 @@
 "7ed0b74d8c005eb0c7cb089cce8a5162974800cbb56b2d9c335d7e4c337f5069"
 ],
 "content/world/furniture.js": [
-4836,
-"815502136526bbad13990eaf154f9aefd3f152746280d4e19d5335d612588555"
+10489,
+"4d2b4646d887f1433bf9cd1667ee5bb1af531353ea1a5c16b2b73e9da218dd01"
 ],
 "content/world/landmarks.js": [
 990,
@@ -353,6 +353,10 @@
 "content/world/props.js": [
 985,
 "aec913514529a610f8d7926f25dbeb1426c124b6dfa63e2f4bd39d4e30c7b96f"
+],
+"content/world/room-plans.js": [
+7738,
+"1250d1e2e4462ad18e899b51684467567e73cdb1ba05149b40b606a0a2d895b3"
 ],
 "content/world/streets.js": [
 1232,
@@ -375,8 +379,8 @@
 "b1d4a9eb569f1c86dfc5c623c2c95fe0d37078d17f22e2e0ecebf1b941ef48d6"
 ],
 "index.html": [
-540143,
-"6c2d29db68555edcbdcfade8641c67e595bfa6bbe8bd203652b42ba195e74b43"
+568057,
+"f9495ecd84c873655bbe5ff262176ee16da29c96426b394147832b806da8f2c1"
 ],
 "lib/basis/basis_transcoder.js": [
 57529,
