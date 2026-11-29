@@ -1,6 +1,6 @@
 {
-"version": "0.9.15",
-"build": 202611291303,
+"version": "0.10.0",
+"build": 202611291343,
 "files": {
 "MODDING.md": [
 9109,
@@ -295,8 +295,8 @@
 "7ede050f36ae83f2993aa0770d9b9b351b8d5ac3f25502570c1f3dff285cb8e5"
 ],
 "content/README.md": [
-875,
-"a0ae9c57db533c555021b370555af65811b45270bc4951a947f0dc263e21e655"
+1088,
+"1edf540802d5eac1d5e069a6bfdc98bc63d558d7c0403a8f93e69938e228ba29"
 ],
 "content/characters/characters.js": [
 839,
@@ -338,6 +338,10 @@
 1622,
 "ee34463dbdb71abcc8a4627cf890804c50ad9b8d48d453226eeed1e9dd5ac966"
 ],
+"content/world/denver-osm.js": [
+423067,
+"7ed0b74d8c005eb0c7cb089cce8a5162974800cbb56b2d9c335d7e4c337f5069"
+],
 "content/world/furniture.js": [
 4836,
 "815502136526bbad13990eaf154f9aefd3f152746280d4e19d5335d612588555"
@@ -371,8 +375,8 @@
 "b1d4a9eb569f1c86dfc5c623c2c95fe0d37078d17f22e2e0ecebf1b941ef48d6"
 ],
 "index.html": [
-505295,
-"0f2b9a3a0808a65a25c6ea8bc05ec10b42a59e0d951558dcc4880ed9c6c43063"
+540143,
+"6c2d29db68555edcbdcfade8641c67e595bfa6bbe8bd203652b42ba195e74b43"
 ],
 "lib/basis/basis_transcoder.js": [
 57529,

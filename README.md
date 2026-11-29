@@ -68,3 +68,7 @@ With `SECRETS_KEY` set, each room also runs Sentinel, which is part of the encry
 A cheater is removed from the room and blocked from online play for 24 hours. Every review and removal is saved in server-only storage
 (collection `sentinel`, readable in the Nakama console) and logged as `Sentinel review:` / `Sentinel enforce:` in `journalctl -u rebirth`.
 To lift a block early, delete that player's `sentinel` / `ban` object in the console's Storage page.
+
+## Map data
+
+The game's city is real downtown Denver from OpenStreetMap, © OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). See tools/osm to rebuild it.

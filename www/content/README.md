@@ -10,7 +10,8 @@ Everything the game is made of, sorted by kind. Each file starts with a comment 
 - **characters/characters.js:** the 3D people used for each role
 - **radio/stations.js:** every radio station: Eyes in the Sky, the music stations, the survivor CB and the shortwave bands (what each host says, and the words song titles are made from)
 - **world/**
-  - streets.js: street names and diagonals
+  - denver-osm.js: real downtown Denver from OpenStreetMap: streets, building outlines and heights, parks, lots, rail and trees (© OpenStreetMap contributors, ODbL)
+  - streets.js: street names and diagonals (the old 240 m city, still there with ?grid=1)
   - landmarks.js: where landmark buildings stand
   - buildings/: one file per landmark building
   - building-themes.js: what is inside each kind of open building

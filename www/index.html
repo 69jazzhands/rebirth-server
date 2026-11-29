@@ -309,6 +309,7 @@
   <button class="main" id="start">Start</button>
   <button class="act" id="introBack" style="width:100%;margin-top:8px">Back to the menu</button>
   <p>Night has fallen on Denver. Fight the dead, loot, rescue survivors, and build a settlement. Tap a heading below to read how it works.</p>
+  <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). The world still wraps around at its edges.</p></details>
   <details><summary>Art credits</summary><p>Full graphics use free CC0 (public-domain) scans found through BlenderKit: Asphalt and Junked Tire by PBRPX; Concrete Pavement, Red Bricks 02, Concrete Wall 009, Dirty Tiles, Rusty Metal 05, Cobblestone Street Night, Barrel 02, Trashbag and Metal Trash Can by Poly Haven; Nostalgic Damaged Wall Paint by Dmitriy Makarov; Lowpoly concrete barriers by SPLEEN.VISION Adam; EUR-Pallet by LensError Error. Characters and zombies: built with MakeHuman / MPFB and its CC0 asset packs (skins, clothes, hair), turned into zombies for Rebirth. Engine: three.js (MIT); texture compression: Basis Universal (Apache 2.0).</p></details>
   <details id="helpTouch"><summary>Touch controls (phone and tablet)</summary><p>Tap the round button at the top right for the menu wheel (inventory, skills, base, camera, flashlight and the game menu); you can also hold it, slide to an option and let go. The INTERACT button appears when there is something to use: a car, the trader, a forge or your settlement. Move with the joystick in the bottom-left corner; push it all the way out to sprint. CROUCH, next to the joystick, keeps you quiet and low. Drag anywhere else to look. FIRE shoots exactly where the dot points; headshots do double damage. To aim down the sights, double-tap the right half of the screen or tap AIM: the view zooms in, shots are tighter and you move slower. Do it again to stop aiming. RELOAD reloads before the magazine runs dry. With a melee weapon in hand, FIRE swings it at whatever is in front of you. The buttons next to FIRE switch guns and use a medkit. The top-right buttons switch the camera view and the flashlight and open SKILLS, BASE and INVENTORY. Your health bar floats above you in third person and sits under the map in first person. The city wraps around: walk or drive off one edge and you come back in on the other side. While any menu is open (inventory, trunk, trader, forge, skills, base or the game menu) a green bubble protects you: zombies already within 14 m disappear and come back 36 to 52 m away, nothing can hurt you, and any that come close are pushed out, until 1.5 seconds after you close it.</p></details>
   <details id="helpPad"><summary id="helpPadT">Controller</summary><p id="helpPadP">Xbox, PlayStation and most Bluetooth or USB controllers work. Left stick: move, or steer in a car. Left stick click: sprint. D-pad down: crouch (builds a wall at your base). Right stick: look. Right trigger: fire, or gas in a car. Left trigger: aim down the sights (hold), or brake and reverse in a car. Right stick click: reload. A / Cross: drive, exit, repair or trade. B / Circle: medkit. X / Square: switch gun. Y / Triangle: camera view. LB: turret. RB: trap. D-pad up: flashlight. D-pad down: wall. D-pad left: base. View/Share: inventory. Start/Options: menu. D-pad right or Menu/Options: skills. In menus, the D-pad or left stick moves between buttons, A presses, B closes, and the right stick scrolls.</p></details>
@@ -487,6 +488,7 @@ window.rebirthUpdateReady = function (version) {
 <script src="content/zombies/types.js"></script>
 <script src="content/characters/characters.js"></script>
 <script src="content/world/streets.js"></script>
+<script src="content/world/denver-osm.js"></script>
 <script src="content/world/props.js"></script>
 <script src="content/world/furniture.js"></script>
 <script src="content/world/building-themes.js"></script>
@@ -704,8 +706,9 @@ Rebirth.start(function () {
   function pick(a) { return a[Math.floor(RNG() * a.length)]; }
 
   /* ---------- city ---------- */
-  /* world size: 10 x 10 city blocks; the map wraps around like Pac-Man (leave one edge, come back on the other) */
-  var WH = 120, WS = WH * 2;
+  /* world size: real downtown Denver (1.8 km) from the map data, or the old 10 x 10 block city with ?grid=1; the map wraps around like Pac-Man (leave one edge, come back on the other) */
+  var OSM = (Rebirth.content.osm && !/[?&]grid=1/.test(location.search)) ? Rebirth.content.osm : null;   // real Denver (content/world/denver-osm.js)
+  var WH = OSM ? OSM.wh : 120, WS = WH * 2;
   function wrapC(v) { return v >= WH ? v - WS : v < -WH ? v + WS : v; }
   function wrapP(o) { if (o.x >= WH || o.x < -WH) o.x = wrapC(o.x); if (o.z >= WH || o.z < -WH) o.z = wrapC(o.z); }
   function wd(a, b) { var d = b - a; if (d > WH) d -= WS; else if (d < -WH) d += WS; return d; } // shortest signed distance a -> b across the wrap
@@ -719,6 +722,16 @@ Rebirth.start(function () {
   var ground = new T.Mesh(new T.PlaneGeometry(WS, WS), new T.MeshLambertMaterial({ map: asphalt }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   if (HQ) { ground.material.roughness = 0.9; ground.material.normalMap = normalTex(asphalt, 1.2); ground.material.normalScale.set(0.32, 0.32); ground.material.envMapIntensity = 0.7; }
+  if (OSM) {
+    var at = asphalt.clone(); at.repeat.set(1, 1); at.needsUpdate = true;
+    OSM_ROADM = new T.MeshLambertMaterial({ map: at }); OSM_ROADM.userData.flat = 1;
+    if (HQ) { OSM_ROADM.roughness = 0.9; OSM_ROADM.normalMap = normalTex(at, 1.2); OSM_ROADM.normalScale.set(0.32, 0.32); OSM_ROADM.envMapIntensity = 0.7; }
+    var paveT = canvasTex(128, 128, function (g, w, h) { noise(g, w, h, '#4c4e52', 0.18, 3000); g.strokeStyle = 'rgba(20,20,22,0.55)'; g.lineWidth = 2; [0, 64].forEach(function (k) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); }); });
+    OSM_PAVEM = new T.MeshLambertMaterial({ map: paveT, color: 0x9a9a9a }); OSM_PAVEM.userData.flat = 1; ground.material = OSM_PAVEM;
+    var guv = ground.geometry.attributes.uv; for (var gi = 0; gi < guv.count; gi++) guv.setXY(gi, guv.getX(gi) * WS / 2.5, guv.getY(gi) * WS / 2.5); guv.needsUpdate = true;
+    var plT = canvasTex(128, 128, function (g, w, h) { noise(g, w, h, '#58534c', 0.2, 3000); g.strokeStyle = 'rgba(25,22,20,0.5)'; g.lineWidth = 1.5; for (var k = 0; k <= 128; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); } });
+    OSM_PLAZAM = new T.MeshLambertMaterial({ map: plT }); OSM_PLAZAM.userData.flat = 1;
+  }
 
   var lineM = new T.MeshBasicMaterial({ color: 0xb8962e, fog: true });
   var dash = canvasTex(64, 16, function (g, w, h) { g.clearRect(0, 0, w, h); g.fillStyle = '#b8962e'; g.fillRect(4, 5, 34, 6); });
@@ -727,7 +740,7 @@ Rebirth.start(function () {
   var dblM = new T.MeshBasicMaterial({ color: 0xc9a032, fog: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), SEG = 24 - 9;
   var dashT = dash.clone(); dashT.needsUpdate = true; dashT.repeat.set(SEG / 4, 1); dashT.wrapS = T.RepeatWrapping;
   var dashM = new T.MeshLambertMaterial({ map: dashT, transparent: true, opacity: 0.8, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), dashG = new T.PlaneGeometry(SEG, 0.3), dblG = new T.PlaneGeometry(SEG, 0.1);
-  LINES.forEach(function (c) {
+  if (!OSM) LINES.forEach(function (c) {
     [0, 1].forEach(function (rot) {
       var dbl = (rot && c === 0) || (!rot && c === -24);   // Broadway and Colfax: double yellow lines
       LINES.forEach(function (c2) {
@@ -811,7 +824,7 @@ Rebirth.start(function () {
   var headOn = new T.MeshBasicMaterial({ color: 0xfff1c4 }), headOff = mat(0x8a8a7a), tailMat = new T.MeshLambertMaterial({ color: 0x6a0f0f, emissive: 0x3a0000 });
   var wheelGeo = new T.CylinderGeometry(0.36, 0.36, 0.26, 14), rimGeo = new T.CylinderGeometry(0.2, 0.2, 0.27, 10);
   function carSpotFree(x, z) {
-    if (Math.hypot(x - 0, z - 2) < 9) return false;
+    if (Math.hypot(x - (OSM ? SHOP.x : 0), z - (OSM ? SHOP.z : 2)) < 9) return false;
     for (var i = 0; i < carList.length; i++) if (Math.hypot(carList[i].x - x, carList[i].z - z) < 5.6) return false;
     return true;
   }
@@ -832,7 +845,7 @@ Rebirth.start(function () {
       var mesh = new T.Mesh(mg, m); mesh.castShadow = cast; mesh.receiveShadow = true; group.add(mesh);
     });
   }
-  function addCar(x, z, along) {
+  function addCar(x, z, along, angle) {
     if (!carSpotFree(x, z)) return false;
     var kind = pick(['sedan', 'sedan', 'pickup', 'van']), cc = pick(CARS), col = matCache['car' + cc] || mat(cc);
     var g = new T.Group(), shell = new T.Group(); g.add(shell);
@@ -869,7 +882,7 @@ Rebirth.start(function () {
       var r = part(rimGeo, rimMat, q[0] + (q[0] > 0 ? 0.005 : -0.005), wy, q[1]); r.rotation.order = 'ZYX'; r.rotation.z = Math.PI / 2; wheels.push(w, r);
     });
     if (flat >= 0) { var fs = flat % 2 === 0 ? 1 : -1, ff = flat < 2 ? 1 : -1; shell.rotation.z = -fs * 0.05; shell.rotation.x = ff * 0.03; }
-    var gy = groundY(x, z), ang = (along ? 0 : Math.PI / 2) + rnd(-0.35, 0.35);
+    var gy = groundY(x, z), ang = (angle !== undefined ? angle : along ? 0 : Math.PI / 2) + rnd(-0.35, 0.35);
     var flipped = RNG() < 0.08;
     if (flipped) { shell.rotation.z = Math.PI; shell.position.y = kind === 'van' ? 1.9 : 1.46; }
     mergeShell(shell, heads.concat(wheels));
@@ -1070,10 +1083,10 @@ Rebirth.start(function () {
     var extM = RNG() < 0.5 ? brickM : concreteM, I = { x: x, z: z, w: w, d: d, x0: x0, x1: x1, z0: z0, z1: z1, rects: [], gaps: [], theme: theme, kind: 'bldg', cool: 0, stocked: false, lootN: 0, restock: 0 };
     // which sides face a street
     var sides = [
-      { axis: 'x', c: z0 + WT / 2, a0: x0, a1: x1, inS: 1, out: z0 - bcz < -5, nx: 0, nz: -1 },
-      { axis: 'x', c: z1 - WT / 2, a0: x0, a1: x1, inS: -1, out: z1 - bcz > 5, nx: 0, nz: 1 },
-      { axis: 'z', c: x0 + WT / 2, a0: z0, a1: z1, inS: 1, out: x0 - bcx < -5, nx: -1, nz: 0 },
-      { axis: 'z', c: x1 - WT / 2, a0: z0, a1: z1, inS: -1, out: x1 - bcx > 5, nx: 1, nz: 0 }];
+      { axis: 'x', c: z0 + WT / 2, a0: x0, a1: x1, inS: 1, out: OSM || z0 - bcz < -5, nx: 0, nz: -1 },
+      { axis: 'x', c: z1 - WT / 2, a0: x0, a1: x1, inS: -1, out: OSM || z1 - bcz > 5, nx: 0, nz: 1 },
+      { axis: 'z', c: x0 + WT / 2, a0: z0, a1: z1, inS: 1, out: OSM || x0 - bcx < -5, nx: -1, nz: 0 },
+      { axis: 'z', c: x1 - WT / 2, a0: z0, a1: z1, inS: -1, out: OSM || x1 - bcx > 5, nx: 1, nz: 0 }];
     var outs = sides.filter(function (s) { return s.out; }), doorSide = pick(outs), signDone = false;
     sides.forEach(function (s) {
       var L = s.a1 - s.a0, door = s.out && (s === doorSide || RNG() < 0.5), gaps = s.out ? placeGaps(L, door, L > 9 ? 2 : L > 5 ? 1 : 0) : [];
@@ -1240,12 +1253,12 @@ Rebirth.start(function () {
     var FACADE_SRC = { concrete: [0, 2], brick: [1, 4], plaster: [3] };
     // [material, tint, extra tiling, normal strength]
     // the diagonal avenues share the street asphalt (their materials exist once the city is built)
-    surface('asphalt', function () { return [[ground.material, 0x5c5e62, 1.6, 1]].concat(Object.keys(diagAsph || {}).map(function (k) { return [diagAsph[k], 0x5c5e62, 1.6, 1]; })); });
-    surface('sidewalk', [[curbMat, 0x6a6a6a, 1, 1]]);
+    surface('asphalt', function () { return [[OSM ? OSM_ROADM : ground.material, 0x5c5e62, 1.6, 1]].concat(Object.keys(diagAsph || {}).map(function (k) { return [diagAsph[k], 0x5c5e62, 1.6, 1]; })); });
+    surface('sidewalk', [[curbMat, 0x6a6a6a, 1, 1]].concat(OSM ? [[OSM_PAVEM, 0x7a7a7a, 1, 1]] : []));
     surface('concrete', [[concreteM, 0x727070, 1, 1]]);
     surface('brick', [[brickM, 0x8a7a74, 1, 1.2]]);
     surface('plaster', [[plasterM, 0x8a867a, 1, 1]]);
-    surface('tiles', [[floorM, 0x6a6862, 1, 1]]);
+    surface('tiles', [[floorM, 0x6a6862, 1, 1]].concat(OSM ? [[OSM_PLAZAM, 0x6a645c, 1, 1]] : []));
     surface('rust', [[rustM, 0x9a8a80, 1, 1], [charM, 0x2a2624, 1, 1]]);
     if (!USE_MODELS) return; // reflections and scanned props are for High and up
     // a real night street for reflections in puddles, glass and car paint
@@ -1298,6 +1311,10 @@ Rebirth.start(function () {
     for (var i = 0; i < PROP_CHUNKS.length; i++) { var C = PROP_CHUNKS[i], on = wdist(C.x, C.z, cx, cz) < (GQ.max ? 72 : Math.min(46, GQ.far - 6)) + C.r; if (C.on !== on) { C.on = on; for (var j = 0; j < C.meshes.length; j++) C.meshes[j].visible = on; } }
   }
   function ruinStreets() {
+    if (OSM) osmRuins(); else ruinGrid();
+    ruinLitter();
+  }
+  function ruinGrid() {
     var n = 0, t = 0;
     while (n < 30 && t++ < 400) { var al = RNG() < 0.5, ln = pick(LINES), off = rnd(-2.2, 2.2), ps = rnd(-WH + 4, WH - 4), x = al ? ln + off : ps, z = al ? ps : ln + off; if (!freeGround(x, z, 2.6)) continue; wreck(x, z, (al ? 0 : Math.PI / 2) + rnd(-0.6, 0.6)); n++; }
     n = 0; t = 0;
@@ -1323,20 +1340,23 @@ Rebirth.start(function () {
     for (var f = 0; f < 12; f++) { var fx = pick(LINES) + pick([-1, 1]) * rnd(4.2, 5.5), fz = rnd(-WH + 6, WH - 6); if (RNG() < 0.5) { var tmp = fx; fx = fz; fz = tmp; } if (!freeGround(fx, fz, 0.5)) continue; stat(taper(0.08, 0.1, 6), poleMat, fx, groundY(fx, fz) + 0.1, fz, Math.PI / 2, rnd(0, 6.28), 0); }
     // dead trees along sidewalks
     for (var tr = 0, tt = 0; tr < 55 && tt < 500; tt++) { var bxx = pick(BLOCKS), bzz = pick(BLOCKS), ex = RNG() < 0.5, tx = ex ? bxx + pick([-1, 1]) * 7.7 : bxx + rnd(-6, 6), tz = ex ? bzz + rnd(-6, 6) : bzz + pick([-1, 1]) * 7.7; if (!freeGround(tx, tz, 0.6)) continue; deadTree(tx, tz); tr++; }
+  }
+  function ruinLitter() {
     // street litter: the same on every device and every visit (fixed seeds), and mostly kept off the driving lanes
     function seeded(seed, fn) { var sr = RNG, q = seed; RNG = function () { q = (q + 0x6D2B79F5) | 0; var t = Math.imul(q ^ (q >>> 15), 1 | q); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; try { return fn(); } finally { RNG = sr; } }
     function laneOff(v) { var d = ((v + WH) % 24 + 24) % 24; return d <= 12 ? d : d - 24; }   // signed distance from the nearest street's centre
-    function onRoad(x, z) { return Math.abs(laneOff(x)) < 3.6 || Math.abs(laneOff(z)) < 3.6 || !!(DIAGS && inDiag(x, z)); }
+    function onRoad(x, z) { if (OSM) return osmOnRoad(x, z); return Math.abs(laneOff(x)) < 3.6 || Math.abs(laneOff(z)) < 3.6 || !!(DIAGS && inDiag(x, z)); }
     // a place for a piece of litter: anywhere off the road; on the road only now and then, and then in the gutter by the kerb
     function litterSpot(x, z, keep) {
       if (!onRoad(x, z)) return [x, z];
       if (RNG() > keep) return null;
+      if (OSM) return osmGutter(x, z);
       var ox = laneOff(x), oz = laneOff(z);
       if (Math.abs(ox) < 3.6 && Math.abs(oz) < 3.6) return null;   // nothing in the middle of junctions
       if (Math.abs(ox) < 3.6) x = x - ox + (ox < 0 ? -1 : 1) * rnd(2.9, 3.35); else if (Math.abs(oz) < 3.6) z = z - oz + (oz < 0 ? -1 : 1) * rnd(2.9, 3.35); else return null;
       return [x, z];
     }
-    var CL = GQ.clutter;
+    var CL = GQ.clutter * (OSM ? 7 : 1);   // real Denver is 56 times the old map: about a seventh of the old density
     seeded(911, function () {   // trash bags
       for (var b = 0; b < Math.round(110 * CL); b++) { var sp = litterSpot(rnd(-WH + 2, WH - 2), rnd(-WH + 2, WH - 2), 0.35); if (!sp) continue; var bx3 = sp[0], bz3 = sp[1]; if (blocked(bx3, 0.5, bz3) || nearShopR(bx3, bz3, 13)) continue; var gy3 = groundY(bx3, bz3), m3 = mat(pick([0x111214, 0x1a2218, 0x14161c]));
         var n2 = 1 + Math.floor(RNG() * 2), bags = []; for (var k2 = 0; k2 < n2; k2++) bags.push([rnd(0.85, 1.25), bx3 + rnd(-0.4, 0.4), bz3 + rnd(-0.4, 0.4), rnd(0, 6.28)]);
@@ -1352,8 +1372,9 @@ Rebirth.start(function () {
         ['tire', 45, 0, function (x, y, z) { stat(taper(0.37, 0.37, 0.26), mat(0x141414), x, y + 0.13, z); }],
         ['pallet', 35, 0, function (x, y, z) { stat(boxGeo(1.2, 0.14, 0.8), mat(0x6a5236), x, y + 0.07, z); }]];
       EXTRA.forEach(function (E) {
-        for (var n = 0, tries = 0; n < E[1] && tries < E[1] * 12; tries++) {
-          var bx = pick(BLOCKS), bz = pick(BLOCKS), side = RNG() < 0.5, ex = side ? bx + pick([-1, 1]) * rnd(5.9, 7.4) : bx + rnd(-6.5, 6.5), ez = side ? bz + rnd(-6.5, 6.5) : bz + pick([-1, 1]) * rnd(5.9, 7.4);
+        for (var n = 0, tries = 0, NE = E[1] * (OSM ? 6 : 1); n < NE && tries < NE * 12; tries++) {
+          var bx = OSM ? 0 : pick(BLOCKS), bz = OSM ? 0 : pick(BLOCKS), side = RNG() < 0.5, ex = side ? bx + pick([-1, 1]) * rnd(5.9, 7.4) : bx + rnd(-6.5, 6.5), ez = side ? bz + rnd(-6.5, 6.5) : bz + pick([-1, 1]) * rnd(5.9, 7.4);
+          if (OSM) { var ks = osmRoadSpot(6); if (!ks) continue; var kq = osmKerb(ks, side ? 1 : -1, rnd(0.8, 2.2)); ex = kq[0]; ez = kq[1]; }
           if (!freeGround(ex, ez, 0.9)) continue;
           var gy = groundY(ex, ez), ry = E[0] === 'trashcan' ? (side ? Math.PI / 2 : 0) + rnd(-0.3, 0.3) : rnd(0, 6.28);
           prop(E[0], frameM(ex, gy, ez, ry), (function (f, x, y, z) { return function () { f(x, y, z); }; })(E[3], ex, gy, ez));
@@ -1376,7 +1397,7 @@ Rebirth.start(function () {
       var pudM = new T.MeshStandardMaterial({ color: 0x07090c, roughness: 0.03, metalness: 0.2, envMapIntensity: 1.6, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
         alphaMap: canvasTex(128, 128, function (g) { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128); var gr = g.createRadialGradient(64, 64, 20, 64, 64, 60); gr.addColorStop(0, '#fff'); gr.addColorStop(0.75, '#ddd'); gr.addColorStop(1, '#000'); g.fillStyle = gr; g.beginPath(); for (var k = 0; k < 18; k++) { var a = k / 18 * 6.283, r = rnd(40, 60); g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r * 0.8); } g.fill(); }) });
       pudM.userData.flat = 1;
-      for (var pu = 0; pu < 80; pu++) { var ux = pick(LINES) + rnd(-3.2, 3.2), uz = rnd(-WH, WH); if (RNG() < 0.5) { var t9 = ux; ux = uz; uz = t9; } stat(planeGeo, pudM, ux, groundY(ux, uz) + 0.022, uz, -Math.PI / 2, 0, rnd(0, 6.28), rnd(1.2, 3.4), rnd(0.9, 2.2), 1); }
+      for (var pu = 0; pu < 80 * (OSM ? 7 : 1); pu++) { var ux = OSM ? 0 : pick(LINES) + rnd(-3.2, 3.2), uz = rnd(-WH, WH); if (RNG() < 0.5) { var t9 = ux; ux = uz; uz = t9; } if (OSM) { var us = osmRoadSpot(6); if (!us) continue; var uo = rnd(-us.hw + 1, us.hw - 1); ux = us.x - us.uz * uo; uz = us.z + us.ux * uo; } stat(planeGeo, pudM, ux, groundY(ux, uz) + 0.022, uz, -Math.PI / 2, 0, rnd(0, 6.28), rnd(1.2, 3.4), rnd(0.9, 2.2), 1); }
     });
     seeded(917, function () {   // worn asphalt: potholes and cracks, softer than before and fewer of them
       potholeM.map.dispose(); crackM.map.dispose();
@@ -1386,8 +1407,8 @@ Rebirth.start(function () {
       crackM.map = canvasTex(256, 256, function (g) { g.clearRect(0, 0, 256, 256); g.lineCap = 'round'; g.lineJoin = 'round';
         function br(x, y, a, len, w, depth) { g.strokeStyle = 'rgba(8,8,9,' + (0.32 + 0.14 * w).toFixed(2) + ')'; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); for (var k = 0; k < len; k++) { a += rnd(-0.45, 0.45); x += Math.cos(a) * 7; y += Math.sin(a) * 7; g.lineTo(x, y); if (depth < 2 && RNG() < 0.12) { g.stroke(); br(x, y, a + rnd(-1.1, 1.1), Math.floor(len * 0.5), w * 0.6, depth + 1); g.strokeStyle = 'rgba(8,8,9,' + (0.32 + 0.14 * w).toFixed(2) + ')'; g.lineWidth = w; g.beginPath(); g.moveTo(x, y); } } g.stroke(); }
         br(128, 128, rnd(0, 6.28), 14, 1.8, 0); br(128, 128, rnd(0, 6.28), 12, 1.5, 0); });
-      for (var ph = 0; ph < 45; ph++) { var hx = pick(LINES) + rnd(-2.8, 2.8), hz = rnd(-WH, WH); if (RNG() < 0.5) { var t2 = hx; hx = hz; hz = t2; } decal(potholeM, hx, hz, rnd(0.7, 1.6)); }
-      for (var cr = 0; cr < 70; cr++) { var rx = pick(LINES) + rnd(-3.2, 3.2), rz = rnd(-WH, WH); if (RNG() < 0.5) { var t3 = rx; rx = rz; rz = t3; } decal(crackM, rx, rz, rnd(2.2, 4)); }
+      for (var ph = 0; ph < 45 * (OSM ? 7 : 1); ph++) { var hx = OSM ? 0 : pick(LINES) + rnd(-2.8, 2.8), hz = rnd(-WH, WH); if (RNG() < 0.5) { var t2 = hx; hx = hz; hz = t2; } if (OSM) { var hs = osmRoadSpot(6); if (!hs) continue; var ho = rnd(-hs.hw + 0.8, hs.hw - 0.8); hx = hs.x - hs.uz * ho; hz = hs.z + hs.ux * ho; } decal(potholeM, hx, hz, rnd(0.7, 1.6)); }
+      for (var cr = 0; cr < 70 * (OSM ? 7 : 1); cr++) { var rx = OSM ? 0 : pick(LINES) + rnd(-3.2, 3.2), rz = rnd(-WH, WH); if (RNG() < 0.5) { var t3 = rx; rx = rz; rz = t3; } if (OSM) { var cs = osmRoadSpot(6); if (!cs) continue; var co2 = rnd(-cs.hw + 0.8, cs.hw - 0.8); rx = cs.x - cs.uz * co2; rz = cs.z + cs.ux * co2; } decal(crackM, rx, rz, rnd(2.2, 4)); }
     });
   }
 
@@ -1490,12 +1511,306 @@ Rebirth.start(function () {
     fluoro = { L: L, tube: tube, mOn: mOn, mOff: mOff, t: 1, on: true };
   }
   var BLOCKS = []; for (var bi = -WH + 12; bi < WH; bi += 24) BLOCKS.push(bi);
+  /* ---------------- Real Denver (OpenStreetMap) ----------------
+     Downtown Denver from OpenStreetMap (content/world/denver-osm.js): the real streets, building footprints and heights,
+     parks, parking lots, Cherry Creek and the rail lines, turned into Rebirth's ruined city by rule. North is -z. */
+  var OSMW = { segs: [], grid: new Map(), S: 16, roads: [], named: {}, chunks: new Map(), CH: 60, broadway: 0, colfax: 0, smoke: [], sx: 0, sz: 0, union: null };
+  function osmPts(a) { var o = []; for (var i = 0; i < a.length; i += 2) o.push([a[i] / 10, a[i + 1] / 10]); return o; }
+  function polyArea(p) { var s = 0; for (var i = 0, j = p.length - 1; i < p.length; j = i++) s += p[j][0] * p[i][1] - p[i][0] * p[j][1]; return s / 2; }
+  function polyCentroid(p) { var a = 0, cx = 0, cz = 0; for (var i = 0, j = p.length - 1; i < p.length; j = i++) { var f = p[j][0] * p[i][1] - p[i][0] * p[j][1]; a += f; cx += (p[j][0] + p[i][0]) * f; cz += (p[j][1] + p[i][1]) * f; } if (Math.abs(a) < 1e-6) return [p[0][0], p[0][1]]; return [cx / (3 * a), cz / (3 * a)]; }
+  // smallest rotated box around a footprint (one side of the box lies along one of its edges)
+  function polyOBB(p) {
+    var best = null;
+    for (var i = 0; i < p.length; i++) {
+      var q = p[(i + 1) % p.length], ex = q[0] - p[i][0], ez = q[1] - p[i][1], L = Math.hypot(ex, ez); if (L < 0.5) continue;
+      var ux = ex / L, uz = ez / L, a0 = 1e9, a1 = -1e9, b0 = 1e9, b1 = -1e9;
+      for (var k = 0; k < p.length; k++) { var a = p[k][0] * ux + p[k][1] * uz, b = -p[k][0] * uz + p[k][1] * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+      var ar = (a1 - a0) * (b1 - b0);
+      if (!best || ar < best.area) best = { area: ar, ux: ux, uz: uz, a0: a0, a1: a1, b0: b0, b1: b1 };
+    }
+    var am = (best.a0 + best.a1) / 2, bm = (best.b0 + best.b1) / 2;
+    return { x: am * best.ux - bm * best.uz, z: am * best.uz + bm * best.ux, len: best.a1 - best.a0, wid: best.b1 - best.b0, ux: best.ux, uz: best.uz, fill: Math.abs(polyArea(p)) / best.area };
+  }
+  function segKey(ix, iz) { return (ix + 4096) * 8192 + iz + 4096; }
+  function osmSegAdd(s) {
+    var S = OSMW.S, m = s.hw + 1;
+    for (var ix = Math.floor((Math.min(s.ax, s.bx) - m) / S); ix <= Math.floor((Math.max(s.ax, s.bx) + m) / S); ix++)
+      for (var iz = Math.floor((Math.min(s.az, s.bz) - m) / S); iz <= Math.floor((Math.max(s.az, s.bz) + m) / S); iz++) {
+        var k = segKey(ix, iz), L = OSMW.grid.get(k); if (!L) OSMW.grid.set(k, L = []); L.push(s);
+      }
+  }
+  // the road a point is on (or within pad metres of): the nearest segment, its distance and direction
+  function roadNear(x, z, pad, skipRoad) {
+    var L = OSMW.grid.get(segKey(Math.floor(x / OSMW.S), Math.floor(z / OSMW.S))); if (!L) return null;
+    var best = null, bd = 1e9;
+    for (var i = 0; i < L.length; i++) {
+      var s = L[i]; if (skipRoad !== undefined && s.road === skipRoad) continue;
+      var vx = s.bx - s.ax, vz = s.bz - s.az, l2 = vx * vx + vz * vz, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - s.ax) * vx + (z - s.az) * vz) / l2)) : 0;
+      var qx = s.ax + vx * t, qz = s.az + vz * t, d = Math.hypot(x - qx, z - qz);
+      if (d < s.hw + (pad || 0) && d - s.hw < bd) { bd = d - s.hw; best = { s: s, d: d, t: t, qx: qx, qz: qz }; }
+    }
+    return best;
+  }
+  function osmOnRoad(x, z) { var r = roadNear(x, z, 0); return !!(r && r.s.drive); }
+  // a random spot on a drivable road: centre point, direction and half width
+  function osmRoadSpot(minW) {
+    for (var t = 0; t < 40; t++) {
+      var s = pick(OSMW.segs); if (!s.drive || s.len < 6 || s.hw * 2 < (minW || 0)) continue;
+      var f = rnd(0.1, 0.9), ux = (s.bx - s.ax) / s.len, uz = (s.bz - s.az) / s.len;
+      return { x: s.ax + (s.bx - s.ax) * f, z: s.az + (s.bz - s.az) * f, ux: ux, uz: uz, hw: s.hw, s: s, ang: Math.atan2(ux, uz) };
+    }
+    return null;
+  }
+  // a road point near a place (for survivors, cars and the like)
+  function osmRoadNear(x, z, rmin, rmax) {
+    for (var t = 0; t < 30; t++) { var a = RNG() * 6.283, d = rnd(rmin, rmax), px = wrapC(x + Math.cos(a) * d), pz = wrapC(z + Math.sin(a) * d), r = roadNear(px, pz, 0); if (r && r.s.drive) return [px, pz]; }
+    return null;
+  }
+  // the sidewalk beside a road: just outside the kerb, on the given side
+  function osmKerb(sp, side, extra) { var o = sp.hw + (extra || 1.2); return [sp.x - sp.uz * o * side, sp.z + sp.ux * o * side]; }
+  // push a triangle so its front faces the normal n (flat pieces face up)
+  function triTo(pos, nor, uv, P, nx, ny, nz) {
+    var ax = P[1][0] - P[0][0], ay = P[1][1] - P[0][1], az = P[1][2] - P[0][2], bx = P[2][0] - P[0][0], by = P[2][1] - P[0][1], bz = P[2][2] - P[0][2];
+    var cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx, ord = cx * nx + cy * ny + cz * nz >= 0 ? [0, 1, 2] : [0, 2, 1];
+    ord.forEach(function (k) { pos.push(P[k][0], P[k][1], P[k][2]); nor.push(nx, ny, nz); uv.push(P[k][3], P[k][4]); });
+  }
+  function geoOf(pos, nor, uv) { var g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); return g; }
+  function flatMat(c) { var m = new T.MeshLambertMaterial({ color: c }); m.userData.plain = 1; m.userData.flat = 1; return m; }
+  var OSM_ROADM, OSM_PAVEM, OSM_PLAZAM;   // made with the ground (they're assigned before this line runs)
+  // a flat polygon on the ground, in local space around its centre, with world-scale texture coordinates (tile metres)
+  function flatPoly(p, y, m, tile) {
+    var c = polyCentroid(p), pts = p.map(function (q) { return new T.Vector2(q[0], q[1]); });
+    if (T.ShapeUtils.isClockWise(pts)) pts.reverse();
+    var tris = T.ShapeUtils.triangulateShape(pts, []), pos = [], nor = [], uv = [];
+    tris.forEach(function (tr) { triTo(pos, nor, uv, tr.map(function (k) { var q = pts[k]; return [q.x - c[0], 0, q.y - c[1], q.x / (tile || 4), -q.y / (tile || 4)]; }), 0, 1, 0); });
+    if (!pos.length) return;
+    var g = geoOf(pos, nor, uv);
+    stat(g, m, c[0], y, c[1]);
+  }
+  // a strip along a line (roads, rails, creeks): one piece per segment plus round joints, in world-scale texture coordinates
+  function flatStrip(pts, hw, y, m, tile, ends) {
+    for (var i = 0; i + 1 < pts.length; i++) {
+      var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
+      var nx = -dz / L * hw, nz = dx / L * hw, cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, pos = [], uv = [], nor = [];
+      var Q = [[a[0] + nx, a[1] + nz], [a[0] - nx, a[1] - nz], [b[0] - nx, b[1] - nz], [b[0] + nx, b[1] + nz]];
+      function V(q) { return [q[0] - cx, 0, q[1] - cz, q[0] / tile, -q[1] / tile]; }
+      triTo(pos, nor, uv, [V(Q[0]), V(Q[1]), V(Q[2])], 0, 1, 0); triTo(pos, nor, uv, [V(Q[0]), V(Q[2]), V(Q[3])], 0, 1, 0);
+      if (ends !== false) [a, b].forEach(function (e, ei) { if (ei === 0 && i > 0) return; var N = 10; for (var k = 0; k < N; k++) { var a0 = k / N * 6.283, a1 = (k + 1) / N * 6.283;
+        triTo(pos, nor, uv, [V(e), V([e[0] + Math.cos(a0) * hw, e[1] + Math.sin(a0) * hw]), V([e[0] + Math.cos(a1) * hw, e[1] + Math.sin(a1) * hw])], 0, 1, 0); } });
+      var g = geoOf(pos, nor, uv);
+      stat(g, m, cx, y, cz);
+    }
+  }
+  // walls and roof of a footprint, centred on c, base at y = base
+  function footprintGeo(p, h, c, base) {
+    var pos = [], nor = [], uv = [], per = 0, flat = []; p.forEach(function (q) { flat.push(q[0], q[1]); });
+    for (var i = 0; i < p.length; i++) {
+      var a = p[i], b = p[(i + 1) % p.length], ex = b[0] - a[0], ez = b[1] - a[1], L = Math.hypot(ex, ez); if (L < 0.01) continue;
+      var nx = ez / L, nz = -ex / L, mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+      if (pointInFlat(flat, mx + nx * 0.05, mz + nz * 0.05)) { nx = -nx; nz = -nz; }   // face away from the inside
+      var ax = a[0] - c[0], az = a[1] - c[1], bx = b[0] - c[0], bz = b[1] - c[1], u0 = per / 8, u1 = (per + L) / 8, v1 = h / 16;
+      var A = [ax, base, az, u0, 0], B = [bx, base, bz, u1, 0], Bt = [bx, base + h, bz, u1, v1], At = [ax, base + h, az, u0, v1];
+      triTo(pos, nor, uv, [A, B, Bt], nx, 0, nz); triTo(pos, nor, uv, [A, Bt, At], nx, 0, nz);
+      per += L;
+    }
+    var gw = pos.length / 3, pts = p.map(function (q) { return new T.Vector2(q[0], q[1]); });
+    T.ShapeUtils.triangulateShape(pts, []).forEach(function (tr) { triTo(pos, nor, uv, tr.map(function (k) { var q = pts[k]; return [q.x - c[0], base + h, q.y - c[1], q.x / 8, -q.y / 8]; }), 0, 1, 0); });
+    var g = geoOf(pos, nor, uv); g.addGroup(0, gw, 0); g.addGroup(gw, pos.length / 3 - gw, 1);
+    return g;
+  }
+  function polyCol(p, h) {
+    var a = new Float32Array(p.length * 2), x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+    p.forEach(function (q, i) { a[i * 2] = q[0]; a[i * 2 + 1] = q[1]; x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); z0 = Math.min(z0, q[1]); z1 = Math.max(z1, q[1]); });
+    return { poly: a, x0: x0, x1: x1, z0: z0, z1: z1, h: h };
+  }
+  function osmChunk(x, z) { var k = Math.floor(x / OSMW.CH) + ',' + Math.floor(z / OSMW.CH), c = OSMW.chunks.get(k); if (!c) OSMW.chunks.set(k, c = { x: Math.floor(x / OSMW.CH) * OSMW.CH, z: Math.floor(z / OSMW.CH) * OSMW.CH, areas: [], roads: [], blds: [] }); return c; }
+  function osmCity() {
+    var D = OSM, ROADM = OSM_ROADM, PAVEM = OSM_PAVEM, PLAZAM = OSM_PLAZAM;
+    var lawnF = flatMat(0x2c3626), lotLine = flatMat(0x8a8676), railBed = flatMat(0x2c241c), railSteel = flatMat(0x6a625a), waterF = new T.MeshLambertMaterial({ color: 0x14232a }); waterF.userData.flat = 1;
+    if (HQ) { waterF.roughness = 0.06; waterF.metalness = 0.2; waterF.envMapIntensity = 1.6; }
+    var yellowM = new T.MeshBasicMaterial({ color: 0xc9a032, fog: true }), whiteM = new T.MeshBasicMaterial({ color: 0xa8a69c, fog: true }); yellowM.userData.flat = whiteM.userData.flat = 1;
+    // ground cover: parks, parking lots, plazas, water
+    D.areas.forEach(function (a) {
+      if (a.l) { var lp = osmPts(a.l); flatStrip(lp, a.w / 2, 0.03, waterF, 4); return; }
+      var p = osmPts(a.p); if (p.length < 3) return;
+      var y = a.c === 'p' ? 0.012 : a.c === 'g' ? 0.016 : a.c === 's' ? 0.014 : 0.03, m = a.c === 'p' ? ROADM : a.c === 'g' ? lawnF : a.c === 's' ? PLAZAM : waterF;
+      flatPoly(p, y, m, a.c === 'p' ? 3.75 : 2.5);
+      var c = polyCentroid(p); osmChunk(c[0], c[1]).areas.push({ p: p, c: a.c });
+      if (a.c === 'g') { var ar = Math.abs(polyArea(p)); for (var k = 0; k < Math.min(5, ar / 500); k++) { var bb = polyCol(p, 0), gx = rnd(bb.x0, bb.x1), gz = rnd(bb.z0, bb.z1); if (polyIn(bb, gx, gz)) grassTuft(gx, gz, rnd(0.8, 1.5)); } }
+    });
+    // roads: asphalt (or pavers on pedestrian malls), with lane paint that stops at crossings
+    D.roads.forEach(function (r, ri) {
+      var p = osmPts(r.p), hw = r.w / 2, drive = r.c !== 'pedestrian';
+      OSMW.roads.push({ p: p, hw: hw, c: r.c, n: r.n, o: r.o });
+      flatStrip(p, hw, r.c === 'service' ? 0.018 : 0.02, drive ? ROADM : PLAZAM, drive ? 3.75 : 2.5);
+      for (var i = 0; i + 1 < p.length; i++) {
+        var s = { ax: p[i][0], az: p[i][1], bx: p[i + 1][0], bz: p[i + 1][1], hw: hw, road: ri, n: r.n, cls: r.c, drive: drive, len: Math.hypot(p[i + 1][0] - p[i][0], p[i + 1][1] - p[i][1]) };
+        OSMW.segs.push(s); osmSegAdd(s); osmChunk((s.ax + s.bx) / 2, (s.az + s.bz) / 2).roads.push(s);
+      }
+      if (r.n) (OSMW.named[r.n] = OSMW.named[r.n] || []).push(p);
+    });
+    function avgX(n) { var s = 0, k = 0; (OSMW.named[n] || []).forEach(function (p) { p.forEach(function (q) { s += q[0]; k++; }); }); return k ? s / k : 0; }
+    function avgZ(n) { var s = 0, k = 0; (OSMW.named[n] || []).forEach(function (p) { p.forEach(function (q) { s += q[1]; k++; }); }); return k ? s / k : 0; }
+    OSMW.broadway = avgX('North Broadway') || 400; OSMW.colfax = avgZ('East Colfax Avenue') || 620;
+    if (D.landmarks && D.landmarks.union) OSMW.union = D.landmarks.union;
+    // lane paint: double yellow on two-way streets, white dashes on wide one-ways; none inside a crossing road
+    D.roads.forEach(function (r, ri) {
+      if (!(r.c === 'primary' || r.c === 'secondary' || r.c === 'tertiary' || r.c === 'residential' || r.c === 'unclassified')) return;
+      var p = osmPts(r.p), two = !r.o, wide = r.w >= 9; if (!two && !wide) return;
+      for (var i = 0; i + 1 < p.length; i++) {
+        var a = p[i], b = p[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 1) continue;
+        var ux = dx / L, uz = dz / L, step = two ? 1.5 : 3, on = 0, run0 = -1;
+        var flush = function (t0, t1) {   // one strip per unbroken run of paint
+          var len = t1 - t0, mx = a[0] + ux * (t0 + len / 2), mz = a[1] + uz * (t0 + len / 2);
+          (two ? [-0.14, 0.14] : [0]).forEach(function (o) { stat(planeGeo, two ? yellowM : whiteM, mx - uz * o, 0.03, mz + ux * o, -Math.PI / 2, 0, Math.atan2(-uz, ux), len, 0.1, 1); });
+        };
+        for (var t = 0; t + step <= L; t += step) {
+          var mx = a[0] + ux * (t + step / 2), mz = a[1] + uz * (t + step / 2), cross = roadNear(mx, mz, 1.5, ri), paint = !(cross && cross.s.n !== r.n);
+          on++; if (!two && on % 3 !== 1) paint = false;   // dashes: 3 m paint, 6 m gap
+          if (paint && run0 < 0) run0 = t;
+          if (!paint && run0 >= 0) { flush(run0, t); run0 = -1; }
+        }
+        if (run0 >= 0) flush(run0, Math.floor(L / step) * step);
+      }
+    });
+    // the trader's lot near the middle of town
+    OSM.buildings.forEach(function (b) { var x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (var i = 0; i < b.p.length; i += 2) { x0 = Math.min(x0, b.p[i] / 10); x1 = Math.max(x1, b.p[i] / 10); z0 = Math.min(z0, b.p[i + 1] / 10); z1 = Math.max(z1, b.p[i + 1] / 10); } OSM_BB.push([x0, z0, x1, z1]); });
+    var st = osmFindStart(); OSMW.sx = st[0]; OSMW.sz = st[1]; buildShop(st[0], st[1]);
+    // rail lines: ballast and two rails
+    D.rails.forEach(function (rl) { var p = osmPts(rl); flatStrip(p, 1.3, 0.022, railBed, 2, false); [-0.72, 0.72].forEach(function (o) {
+      var q = p.map(function (pt, i) { var a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1; return [pt[0] - dz / l * o, pt[1] + dx / l * o]; });
+      flatStrip(q, 0.05, 0.05, railSteel, 2, false); }); });
+    // buildings: real footprints and heights. Small ones can be blown up; a few are already rubble; some open up inside
+    var OPEN_MAX = 70, opened = 0, BMAT = [];
+    D.buildings.forEach(function (b, bi) {
+      var p = osmPts(b.p); if (p.length < 3) return;
+      var c = polyCentroid(p), ar = Math.abs(polyArea(p)), h = b.h, r = RNG(), f = pick(facades);
+      osmChunk(c[0], c[1]).blds.push({ p: p });
+      var ob = polyOBB(p), axis = Math.abs(ob.ux) > 0.996 || Math.abs(ob.uz) > 0.996;
+      var nearStart = Math.hypot(c[0] - OSMW.sx, c[1] - OSMW.sz) < 34;
+      if (nearStart) return;   // the trader's lot stays clear
+      if (ar < 700 && h < 25 && r < 0.06) {   // already collapsed
+        rubblePile(c[0], c[1], Math.max(2, Math.min(ob.len, ob.wid) / 2.2), Math.min(4, h * 0.25));
+        if (r < 0.02) OSMW.smoke.push([c[0], c[1]]);
+        return;
+      }
+      if (axis && opened < OPEN_MAX && ob.fill > 0.88 && ob.len >= 7 && ob.wid >= 7 && ob.len <= 24 && ob.wid <= 24 && h <= 26 && r > 0.55) {
+        var w = Math.abs(ob.ux) > 0.996 ? ob.len : ob.wid, d = Math.abs(ob.ux) > 0.996 ? ob.wid : ob.len;
+        openBuilding(ob.x, ob.z, w, d, h, ob.x, ob.z); opened++; return;
+      }
+      var col = polyCol(p, h);
+      if (ar < 900 && h <= 30) {   // a building explosions can bring down
+        var g = footprintGeo(p, h, c, -h / 2), m = new T.Mesh(g, [f, roofMat]);
+        m.position.set(c[0], h / 2, c[1]); m.receiveShadow = true; m.castShadow = HQ; scene.add(m); colliders.push(col);
+        var hp = 160 + ar * 1.6 + h * 4;
+        bldgs.push({ i: bldgs.length, m: m, col: col, x: c[0], z: c[1], w: col.x1 - col.x0, d: col.z1 - col.z0, h: h, hp: hp, max: hp, stage: 0 });
+      } else {   // towers and big blocks: merged with the rest of the scenery
+        var g2 = footprintGeo(p, h, c, 0), gw = g2.groups[0].count, walls = new T.BufferGeometry(), roof = new T.BufferGeometry();
+        ['position', 'normal', 'uv'].forEach(function (k) { var A = g2.attributes[k], n = A.itemSize; walls.setAttribute(k, new T.Float32BufferAttribute(A.array.slice(0, gw * n), n)); roof.setAttribute(k, new T.Float32BufferAttribute(A.array.slice(gw * n), n)); });
+        stat(walls, f, c[0], 0, c[1]); stat(roof, roofMat, c[0], 0, c[1]); colliders.push(col);
+        if (h > 40 && r < 0.18) OSMW.smoke.push([c[0], c[1]]);
+      }
+      if (b.n && /State Capitol/.test(b.n)) capitolDome(c[0], c[1], h);
+    });
+    // parked and abandoned cars along the kerbs
+    for (var ci = 0, ct = 0; ci < 220 && ct < 2000; ct++) {
+      var sp = osmRoadSpot(7); if (!sp) continue; var side = RNG() < 0.5 ? 1 : -1, o = Math.max(0, sp.hw - 1.4) * side;
+      if (addCar(sp.x - sp.uz * o, sp.z + sp.ux * o, true, sp.ang + (side > 0 ? 0 : Math.PI))) ci++;
+    }
+    // signs at named crossings near the middle of town
+    var signs = 0;
+    for (var si = 0; si < OSMW.segs.length && signs < 70; si += 7) {
+      var s = OSMW.segs[si]; if (!s.n || !s.drive || s.cls === 'service') continue;
+      var cr = roadNear(s.ax, s.az, 0, s.road); if (!cr || !cr.s.n || cr.s.n === s.n || cr.s.cls === 'service') continue;
+      var ux = (s.bx - s.ax) / (s.len || 1), uz = (s.bz - s.az) / (s.len || 1), o2 = s.hw + 1.6, o3 = cr.s.hw + 1.6;
+      var sx = s.ax + ux * o3 - uz * o2, sz = s.az + uz * o3 + ux * o2; if (blocked(sx, 0.5, sz) || roadNear(sx, sz, 0)) continue;
+      streetSign(sx, sz, osmShort(cr.s.n), osmShort(s.n)); signs++;
+    }
+  }
+  function osmShort(n) { return String(n || '').replace(/^(North|South|East|West) /, '').replace(/ Street$/, ' St').replace(/ Avenue$/, ' Ave').replace(/ Boulevard$/, ' Blvd').replace(/ Place$/, ' Pl'); }
+  // the gold dome on the real Capitol's footprint
+  function capitolDome(x, z, h) {
+    var y = h; stat(taper(7.5, 7.5, 6), stoneM, x, y + 3, z); stat(taper(6.2, 6.2, 5), stoneM, x, y + 8.5, z);
+    var dome = new T.Mesh(new T.SphereGeometry(6.6, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), goldM); dome.position.set(x, y + 11, z); scene.add(dome);
+    stat(taper(0.9, 1.3, 3.5), goldM, x, y + 19, z); CAPITOL.x = x; CAPITOL.z = z;
+  }
+  // where to put the trader: the open lot nearest the middle of town, with room in front of the door
+  function osmFindStart() {
+    // a 2 m map of what's taken: 1 = road (with a margin), 2 = building
+    var G = 2, N = Math.ceil(WS / G), occ = new Uint8Array(N * N);
+    function cell(x, z) { var ix = Math.floor((x + WH) / G), iz = Math.floor((z + WH) / G); return ix < 0 || iz < 0 || ix >= N || iz >= N ? -1 : iz * N + ix; }
+    OSMW.segs.forEach(function (sg) { var m = sg.hw + 1.5; for (var x = Math.min(sg.ax, sg.bx) - m; x <= Math.max(sg.ax, sg.bx) + m; x += G) for (var z = Math.min(sg.az, sg.bz) - m; z <= Math.max(sg.az, sg.bz) + m; z += G) {
+      var vx = sg.bx - sg.ax, vz = sg.bz - sg.az, l2 = vx * vx + vz * vz, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - sg.ax) * vx + (z - sg.az) * vz) / l2)) : 0;
+      if (Math.hypot(x - sg.ax - vx * t, z - sg.az - vz * t) < m) { var c = cell(x, z); if (c >= 0) occ[c] |= 1; } } });
+    OSM.buildings.forEach(function (b, bi) { var bb = OSM_BB[bi]; for (var x = bb[0] - 1; x <= bb[2] + 1; x += G) for (var z = bb[1] - 1; z <= bb[3] + 1; z += G) if (pointInFlat(b.p, x * 10, z * 10)) { var c = cell(x, z); if (c >= 0) occ[c] |= 2; } });
+    function free(x, z) {   // the shop (x-7..x+5) and its front yard (to x+12) clear of buildings; the shop itself clear of roads; a street close in front
+      for (var ix = -9; ix <= 12; ix += G) for (var iz = -8; iz <= 8; iz += G) { var c = cell(x + ix, z + iz); if (c < 0) return false; var o = occ[c]; if (o & 2) return false; if (ix <= 6 && (o & 1)) return false; }
+      for (var f = 8; f <= 20; f += G) { var c2 = cell(x + f, z); if (c2 >= 0 && (occ[c2] & 1)) return true; }
+      return false;
+    }
+    var cands = [];
+    for (var x = -440; x <= 440; x += 4) for (var z = -440; z <= 440; z += 4) cands.push([x, z, x * x + z * z]);
+    cands.sort(function (a, b) { return a[2] - b[2]; });
+    for (var i = 0; i < cands.length; i++) if (free(cands[i][0], cands[i][1])) return [cands[i][0], cands[i][1]];
+    return [0, 0];
+  }
+  var OSM_BB = [];
+  function pointInFlat(a, x, z) { var inside = false; for (var i = 0, j = a.length - 2; i < a.length; j = i, i += 2) { var xi = a[i], zi = a[i + 1], xj = a[j], zj = a[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside; } return inside; }
+  function osmStreetHere(x, z) { var r = roadNear(x, z, 3); return r && r.s.n ? osmShort(r.s.n) : null; }
+  function osmDistrict(x, z) {
+    var bw = OSMW.broadway, cf = OSMW.colfax;
+    if (CAPITOL && Math.hypot(x - CAPITOL.x, z - CAPITOL.z) < 90) return 'State Capitol';
+    if (z > cf) return x > bw ? 'Capitol Hill' : x > bw - 420 ? 'Civic Center' : 'Golden Triangle';
+    if (x > bw) return z < cf - 450 ? 'Uptown' : 'Capitol Hill';
+    if (OSMW.union && Math.hypot(x - OSMW.union[0], z - OSMW.union[1]) < 330) return 'LoDo';
+    if (x < -560) return 'Auraria';
+    return 'Downtown';
+  }
+  // the ruined streets of real Denver: wrecks, buses, barricades, fallen poles and the street trees, dead
+  function osmRuins() {
+    var n = 0, t = 0;
+    while (n < 260 && t++ < 3000) { var sp = osmRoadSpot(6); if (!sp) continue; var o = rnd(-sp.hw + 1.5, sp.hw - 1.5), x = sp.x - sp.uz * o, z = sp.z + sp.ux * o; if (!freeGround(x, z, 2.6)) continue; wreck(x, z, sp.ang + rnd(-0.6, 0.6)); n++; }
+    n = 0; t = 0;
+    while (n < 24 && t++ < 600) { var sp2 = osmRoadSpot(9); if (!sp2 || !freeGround(sp2.x, sp2.z, 5.5)) continue; wreck(sp2.x, sp2.z, sp2.ang + rnd(-0.4, 0.4), 'bus'); n++; }
+    n = 0; t = 0;
+    while (n < 60 && t++ < 900) {   // barricades across streets, each with a gap to squeeze through
+      var b = osmRoadSpot(6); if (!b) continue; var gap = Math.floor(RNG() * 5) - 2, placed = 0;
+      for (var k = -2; k <= 2; k++) {
+        if (k === gap) continue; var o3 = k * 2.3; if (Math.abs(o3) > b.hw - 0.6) continue;
+        var bx = b.x - b.uz * o3, bz = b.z + b.ux * o3; if (!freeGround(bx, bz, 0.4)) continue;
+        var ry = b.ang + rnd(-0.15, 0.15), P0 = frameM(bx, 0, bz, ry);
+        prop('barrier', P0, (function (P0) { return function () {
+          stat(boxGeo(2.0, 0.35, 0.62), mat(0x6a6860), 0, 0.175, 0, 0, 0, 0, 1, 1, 1, P0); stat(boxGeo(2.0, 0.5, 0.24), mat(0x6a6860), 0, 0.6, 0, 0, 0, 0, 1, 1, 1, P0);
+          stat(boxGeo(0.4, 0.12, 0.25), mat(0xa04030), -0.5, 0.75, 0.005, 0, 0, 0, 1, 1, 1, P0); stat(boxGeo(0.4, 0.12, 0.25), mat(0xa04030), 0.5, 0.75, 0.005, 0, 0, 0, 1, 1, 1, P0); }; })(P0));
+        colliders.push({ x: bx, z: bz, ang: ry, hw: 1, hd: 0.33, br: 1.06, h: 0.95 }); placed++;
+      }
+      if (placed) n++;
+    }
+    for (var f = 0, ft = 0; f < 80 && ft < 600; ft++) { var pk = osmRoadSpot(6); if (!pk) continue; var q = osmKerb(pk, RNG() < 0.5 ? 1 : -1, rnd(0.6, 1.6)); if (!freeGround(q[0], q[1], 0.5)) continue; stat(taper(0.08, 0.1, 6), poleMat, q[0], 0.1, q[1], Math.PI / 2, rnd(0, 6.28), 0); f++; }
+    // the real street trees, long dead (one in ten, to keep the sidewalks passable and the city light enough for phones)
+    (OSM.trees || []).forEach(function (tr, i) { if (i % 10) return; var x = tr[0] / 10, z = tr[1] / 10; if (osmOnRoad(x, z) || !freeGround(x, z, 0.6)) return; deadTree(x, z); });
+  }
+  // street lights: the four nearest the trader still work
+  function osmLampSpots() {
+    var out = [], tries = 0;
+    while (out.length < 12 && tries++ < 400) {
+      var p = osmRoadNear(OSMW.sx, OSMW.sz, out.length < 4 ? 8 : 20, out.length < 4 ? 40 : 160); if (!p) continue;
+      var r = roadNear(p[0], p[1], 0); if (!r) continue; var s = r.s, ux = (s.bx - s.ax) / (s.len || 1), uz = (s.bz - s.az) / (s.len || 1), side = RNG() < 0.5 ? 1 : -1, o = s.hw + 1.0;
+      var x = r.qx - uz * o * side, z = r.qz + ux * o * side;
+      if (blocked(x, 0.5, z) || osmOnRoad(x, z) || out.some(function (q) { return Math.hypot(q[0] + 4.6 - x, q[1] + 4.6 - z) < 14; })) continue;
+      out.push([x - 4.6, z - 4.6]);
+    }
+    return out;
+  }
+  // litter in the gutter: pull a point on a road out to its kerb
+  function osmGutter(x, z) { var r = roadNear(x, z, 0); if (!r) return [x, z]; var vx = x - r.qx, vz = z - r.qz, l = Math.hypot(vx, vz); if (l < 0.01) { var s = r.s; vx = -(s.bz - s.az); vz = s.bx - s.ax; l = Math.hypot(vx, vz) || 1; } var o = r.s.hw - rnd(0.3, 0.7); return [r.qx + vx / l * o, r.qz + vz / l * o]; }
   /* ---------------- Denver ----------------
      The city follows central Denver, squeezed into the 240 m world (north is -z): downtown's towers stand on its
      45-degree grid north of East Colfax Ave, Broadway runs north-south through the middle, Civic Center Park and the
      gold-domed State Capitol face each other across Broadway, Speer Blvd and Cherry Creek cut diagonally across the city,
      Capitol Hill's old apartments fill the east, low houses the south, and warehouses and rail yards the west. */
   function districtAt(x, z) {
+    if (OSM) return osmDistrict(x, z);
     if (z < COLFAX_Z) return 'Downtown';
     if (x > 0 && z < 0 && x < 24) return 'State Capitol';
     if (x < 0 && x > -48 && z < 24) return 'Civic Center';
@@ -1508,6 +1823,7 @@ Rebirth.start(function () {
   var NS_NAMES = Rebirth.content.streets.ns;
   var EW_NAMES = Rebirth.content.streets.ew;
   function streetHere(x, z) {
+    if (OSM) return osmStreetHere(x, z);
     var best = null, bd = 6;
     LINES.forEach(function (c) { var dx = Math.abs(wd(c, x)), dz = Math.abs(wd(c, z)); if (dx < bd) { bd = dx; best = NS_NAMES[c]; } if (dz < bd) { bd = dz; best = EW_NAMES[c]; } });
     DIAGS.forEach(function (D) { var d = diagDist(D, x, z); if (d < D.band && d < bd + 3) { best = D.name; bd = d; } });
@@ -1517,7 +1833,7 @@ Rebirth.start(function () {
   function diagDist(D, x, z) { if (D.z0 !== undefined && (z < D.z0 || z > D.z1)) return 1e9; return Math.abs(wrap240((D.k === 1 ? x - z : x + z) - D.c)) / Math.SQRT2; }
   function diagSide(D, x, z) { return wrap240((D.k === 1 ? x - z : x + z) - D.c) / Math.SQRT2; } // signed: across the corridor
   function inDiag(x, z, pad) { for (var i = 0; i < DIAGS.length; i++) if (diagDist(DIAGS[i], x, z) < DIAGS[i].band + (pad || 0)) return DIAGS[i]; return null; }
-  function inCreek(x, z) { var D = DIAGS[0], s = diagSide(D, x, z); return D.z0 === undefined && s > 2.3 && s < 7.2; }
+  function inCreek(x, z) { if (!DIAGS.length) return false; var D = DIAGS[0], s = diagSide(D, x, z); return D.z0 === undefined && s > 2.3 && s < 7.2; }
   // walk along a corridor's centre line in steps: fn(x, z) gets wrapped points
   function alongDiag(D, step, fn) {
     if (D.k === 1) { for (var x = -WH; x < WH; x += step) { var z = wrapC(x - D.c); if (D.z0 !== undefined && (z < D.z0 || z > D.z1)) continue; fn(x, z); } }
@@ -1582,9 +1898,9 @@ Rebirth.start(function () {
       [0, Math.PI].forEach(function (flip) { var m = new T.Mesh(sg, sm); m.position.set(x, 3.05 + i * 0.4, z); m.rotation.y = q[1] + flip; scene.add(m); }); });
   }
   var poleMat0 = mat(0x2a2d31), CAPITOL = { x: 13, z: -12 };
-  var DIAGS = Rebirth.content.streets.diagonals;   // content/world/streets.js
+  var DIAGS = OSM ? [] : Rebirth.content.streets.diagonals;   // content/world/streets.js
   var COLFAX_Z = -24;
-  BLOCKS.forEach(function (bx) {
+  if (OSM) osmCity(); else BLOCKS.forEach(function (bx) {
     BLOCKS.forEach(function (bz) {
       var dist = districtAt(bx, bz), r = RNG();
       // quadrant lots the corridors cut through lose their kerb and buildings
@@ -1619,12 +1935,12 @@ Rebirth.start(function () {
       else [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function (q) { var h3 = rnd(lo, hi); if (RNG() < 0.25) openBuilding(bx + q[0] * 3.6, bz + q[1] * 3.6, 6.4, 6.4, h3, bx, bz); else addBuilding(bx + q[0] * 3.6, bz + q[1] * 3.6, 6.4, 6.4, h3); });
     });
   });
-  diagCorridors();
+  if (!OSM) diagCorridors();
   // street signs at the main crossings
-  [[0, -24], [-24, -24], [24, -24], [-48, -24], [48, -24], [0, 0], [0, 24], [0, 48], [0, 72], [24, 0], [-24, 24], [48, 48], [-72, 0], [72, -24], [0, -48], [-48, 48]].forEach(function (p) {
+  if (!OSM) [[0, -24], [-24, -24], [24, -24], [-48, -24], [48, -24], [0, 0], [0, 24], [0, 48], [0, 72], [24, 0], [-24, 24], [48, 48], [-72, 0], [72, -24], [0, -48], [-48, 48]].forEach(function (p) {
     var sx = p[0] + 4.3, sz = p[1] + 4.3; if (inDiag(sx, sz, 0.5)) return; streetSign(sx, sz, EW_NAMES[p[1]], NS_NAMES[p[0]]);
   });
-  for (var ci = 0; ci < 44; ci++) {
+  if (!OSM) for (var ci = 0; ci < 44; ci++) {
     var along = RNG() < 0.5, line = pick(LINES), lane = pick([-2, 2]);
     tryCar(function () { var pos = rnd(-WH + 3, WH - 3); return along ? [line + lane, pos] : [pos, line + lane]; }, along);
   }
@@ -1668,7 +1984,7 @@ Rebirth.start(function () {
   }
   var poleMat = mat(0x2a2d31), lampOn = new T.MeshBasicMaterial({ color: 0xffd9a0 }), lampOff = mat(0x3a3a33);
   var flicker = [];
-  [[-24, -24], [24, -24], [-24, 24], [24, 24], [0, -48], [48, 0], [-48, 24], [24, 48], [-72, -48], [72, 48], [-48, -72], [48, -48]].forEach(function (p, i) {
+  (OSM ? osmLampSpots() : [[-24, -24], [24, -24], [-24, 24], [24, 24], [0, -48], [48, 0], [-48, 24], [24, 48], [-72, -48], [72, 48], [-48, -72], [48, -48]]).forEach(function (p, i) {
     var x = p[0] + 4.6, z = p[1] + 4.6, lit = i < 4;
     if (inDiag(x, z, 0.5)) { x = p[0] - 4.6; z = p[1] - 4.6; }
     var pole = new T.Mesh(new T.CylinderGeometry(0.08, 0.1, 6, 6), poleMat); pole.position.set(x, 3, z); scene.add(pole);
@@ -1680,10 +1996,10 @@ Rebirth.start(function () {
 
   ruinStreets();
   (function () {
-    for (var t = 0; t < 60; t++) { var c = pick([[24, 24], [-48, 0], [48, -24], [0, 48], [-24, -48]]), x = c[0] + rnd(-6, 6), z = c[1] + rnd(-6, 6); if (freeGround(x, z, 1)) { burningBarrel(x, z); break; } }
+    for (var t = 0; t < 60; t++) { var c = OSM ? [OSMW.sx + rnd(-70, 70), OSMW.sz + rnd(-70, 70)] : pick([[24, 24], [-48, 0], [48, -24], [0, 48], [-24, -48]]), x = c[0] + rnd(-6, 6), z = c[1] + rnd(-6, 6); if (freeGround(x, z, 1) && !(OSM && osmOnRoad(x, z))) { burningBarrel(x, z); break; } }
     var lit = 0;
     interiors.forEach(function (I) { if (I.kind === 'ruin' && I.smoke) { addPlume(I.x, I.z, true); addFire(I.x + rnd(-2, 2), 0.3, I.z + rnd(-2, 2), lit++ < 1); } });
-    addPlume(pick([-66, 66]), pick([-66, 66]), true); addPlume(pick([-108, 108]), pick([-30, 54]), true);
+    if (OSM) OSMW.smoke.slice(0, 10).forEach(function (q) { addPlume(q[0], q[1], true); }); else { addPlume(pick([-66, 66]), pick([-66, 66]), true); addPlume(pick([-108, 108]), pick([-30, 54]), true); }
     Rebirth.emit('buildWorld', CTX);   // mods add their own buildings and props here, with the same random numbers for every player
     makeAsh(); addFluoro(); finalizeStatic(); facelift();
     RNG = __mr;
@@ -1938,8 +2254,10 @@ Rebirth.start(function () {
   var ringGeo = new T.RingGeometry(0.55, 0.78, 28), ringMat = new T.MeshBasicMaterial({ color: 0x4c8fe0, transparent: true, opacity: 0.7, side: T.DoubleSide, depthWrite: false });
   function spawnSurvivor() {
     for (var tries = 0; tries < 20; tries++) {
-      var along = RNG() < 0.5, line = pick(LINES), pos = rnd(-WH + 6, WH - 6), off = rnd(-3, 3);
-      var x = along ? line + off : pos, z = along ? pos : line + off, d = Math.hypot(x - P.x, z - P.z);
+      var along = RNG() < 0.5, line = OSM ? 0 : pick(LINES), pos = rnd(-WH + 6, WH - 6), off = rnd(-3, 3);
+      var x = along ? line + off : pos, z = along ? pos : line + off;
+      if (OSM) { var rq = osmRoadNear(P.x, P.z, 18, 56); if (!rq) continue; x = rq[0]; z = rq[1]; }
+      var d = Math.hypot(wd(P.x, x), wd(P.z, z));
       if (d < 16 || d > 58 || blocked(x, 0.5, z)) continue;
       var h = makeHuman({ skin: pick([0xc49a78, 0x8d5f43, 0xe0b896, 0x6b4630]), shirt: pick([0x3f6fa8, 0x4a7fb5, 0x2f5f8f, 0x5a86b8]), pants: pick([0x2b3446, 0x3a3226, 0x4a4a4a]), shoes: 0x2a221c, hair: pick([0x2a1d14, 0x5a3a20, 0x111111, 0x8a6a3a]), female: RNG() < 0.45, scale: rnd(0.86, 0.95) });
       var ring = new T.Mesh(ringGeo, ringMat); ring.rotation.x = -Math.PI / 2; ring.position.set(x, groundY(x, z) + 0.04, z); scene.add(ring);
@@ -2145,7 +2463,7 @@ Rebirth.start(function () {
   function W() { return WEAPONS[P.weapon]; }
   function magSize(id) { return Math.round(WEAPONS[id].mag * P.magMul * (1 + pm('o2'))); }
   function money(s) { var d = Math.floor(s / 1e6), g = Math.floor(s % 1e6 / 1000), r = s % 1000; return (d ? d + ' diamond ' : '') + (g || d ? g + ' gold ' : '') + r + ' silver'; }
-  var P = { maxHp: 100, inv: newInv(), weapon: 'pistol', magMul: 1, dmgMul: 1, reloadMul: 1, x: 0, z: 2, y: 0, hp: 100, face: Math.PI, phase: 0, mag: 12, reload: 0, cool: 0, aimT: 0, hurtT: 0 };
+  var P = { maxHp: 100, inv: newInv(), weapon: 'pistol', magMul: 1, dmgMul: 1, reloadMul: 1, x: OSM ? SHOP.x + 2 : 0, z: OSM ? SHOP.z + 3 : 2, y: 0, hp: 100, face: Math.PI, phase: 0, mag: 12, reload: 0, cool: 0, aimT: 0, hurtT: 0 };
   var yaw = Math.PI, pitch = -0.12, firstPerson = false, lightOn = true;
   var zombies = [], decals = [], kills = 0, time = 0, spawnT = 0.3, running = false, paused = true, msgT = 0, fpsS = 60, recoil = 0;
   var hud = document.getElementById('hud'), msg = document.getElementById('msg'), hurtEl = document.getElementById('hurt');
@@ -2156,41 +2474,82 @@ Rebirth.start(function () {
   }
   document.addEventListener('click', function (e) { var b = e.target && e.target.closest && e.target.closest('button, summary'); if (b && !b.classList.contains('btn')) SND.play('click'); }, true);
 
-  function collide(p, r, skip) {
-    for (var i = 0; i < colliders.length; i++) {
-      var c = colliders[i];
-      if (c === skip || c.y0) continue;
-      if (c.ang !== undefined) {
-        var ddx = p.x - c.x, ddz = p.z - c.z; if (ddx * ddx + ddz * ddz > (c.br + r) * (c.br + r)) continue;
-        var co = Math.cos(c.ang), si = Math.sin(c.ang), lx = co * ddx - si * ddz, lz = si * ddx + co * ddz;
-        var qx = Math.max(-c.hw, Math.min(lx, c.hw)), qz = Math.max(-c.hd, Math.min(lz, c.hd)), ex = lx - qx, ez = lz - qz, e2 = ex * ex + ez * ez;
-        if (e2 >= r * r) continue;
-        if (e2 > 1e-8) { var ed = Math.sqrt(e2); lx = qx + ex / ed * r; lz = qz + ez / ed * r; }
-        else { var pl = lx + c.hw, pr = c.hw - lx, pt = lz + c.hd, pb = c.hd - lz, pm = Math.min(pl, pr, pt, pb); if (pm === pl) lx = -c.hw - r; else if (pm === pr) lx = c.hw + r; else if (pm === pt) lz = -c.hd - r; else lz = c.hd + r; }
-        p.x = c.x + co * lx + si * lz; p.z = c.z - si * lx + co * lz;
-        continue;
-      }
-      if (p.x < c.x0 - r || p.x > c.x1 + r || p.z < c.z0 - r || p.z > c.z1 + r) continue;
-      var nx = Math.max(c.x0, Math.min(p.x, c.x1)), nz = Math.max(c.z0, Math.min(p.z, c.z1));
-      var dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz;
-      if (d2 >= r * r) continue;
-      if (d2 > 1e-8) { var d = Math.sqrt(d2); p.x = nx + dx / d * r; p.z = nz + dz / d * r; }
-      else { var l = p.x - c.x0, rr = c.x1 - p.x, t = p.z - c.z0, b = c.z1 - p.z, m = Math.min(l, rr, t, b); if (m === l) p.x = c.x0 - r; else if (m === rr) p.x = c.x1 + r; else if (m === t) p.z = c.z0 - r; else p.z = c.z1 + r; }
+  /* colliders are found through an 8 m grid; moving cars are checked separately. The grid follows the list:
+     new colliders are added as they appear, and a removal rebuilds it */
+  var CH = { n: 0, tail: null, cells: new Map(), dyn: [], S: 8 }, CH_NONE = [];
+  function chKey(ix, iz) { return (ix + 4096) * 8192 + iz + 4096; }
+  function chAdd(c) {
+    if (c.car) { CH.dyn.push(c); return; }
+    var x0, x1, z0, z1, S = CH.S, m = 2.2;
+    if (c.ang !== undefined) { x0 = c.x - c.br; x1 = c.x + c.br; z0 = c.z - c.br; z1 = c.z + c.br; } else { x0 = c.x0; x1 = c.x1; z0 = c.z0; z1 = c.z1; }
+    for (var ix = Math.floor((x0 - m) / S); ix <= Math.floor((x1 + m) / S); ix++) for (var iz = Math.floor((z0 - m) / S); iz <= Math.floor((z1 + m) / S); iz++) {
+      var k = chKey(ix, iz), L = CH.cells.get(k); if (!L) CH.cells.set(k, L = []); L.push(c);
     }
   }
-  function blocked(x, y, z) {
-    for (var i = 0; i < colliders.length; i++) {
-      var c = colliders[i];
-      if (c.ang !== undefined) {
-        var dx = x - c.x, dz = z - c.z, co = Math.cos(c.ang), si = Math.sin(c.ang);
-        if (Math.abs(co * dx - si * dz) < c.hw && Math.abs(si * dx + co * dz) < c.hd && y < c.h) return true;
-        continue;
-      }
-      if (x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.h && !(c.y0 > y)) return true;
+  function chSync() {
+    if (!CH) CH = { n: 0, tail: null, cells: new Map(), dyn: [], S: 8 };   // needed while the city is built, before this part of the script runs
+    var L = colliders.length;
+    if (L === CH.n && (L === 0 || colliders[L - 1] === CH.tail)) return;
+    if (L > CH.n && (CH.n === 0 || colliders[CH.n - 1] === CH.tail)) { for (var i = CH.n; i < L; i++) chAdd(colliders[i]); }
+    else { CH.cells = new Map(); CH.dyn = []; for (var j = 0; j < L; j++) chAdd(colliders[j]); }
+    CH.n = L; CH.tail = L ? colliders[L - 1] : null;
+  }
+  function chAt(x, z) { chSync(); return CH.cells.get(chKey(Math.floor(x / CH.S), Math.floor(z / CH.S))) || CH_NONE || []; }
+  // a building outline (x, z pairs): inside test and the nearest point on its edge
+  function polyIn(c, x, z) { var a = c.poly, inside = false; for (var i = 0, j = a.length - 2; i < a.length; j = i, i += 2) { var xi = a[i], zi = a[i + 1], xj = a[j], zj = a[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside; } return inside; }
+  function polyEdge(c, x, z) {
+    var a = c.poly, bd = 1e18, bx = 0, bz = 0;
+    for (var i = 0, j = a.length - 2; i < a.length; j = i, i += 2) {
+      var ax = a[j], az = a[j + 1], vx = a[i] - ax, vz = a[i + 1] - az, l2 = vx * vx + vz * vz, t = l2 > 0 ? Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / l2)) : 0;
+      var qx = ax + vx * t, qz = az + vz * t, d2 = (x - qx) * (x - qx) + (z - qz) * (z - qz); if (d2 < bd) { bd = d2; bx = qx; bz = qz; }
     }
+    return [bx, bz, bd];
+  }
+  function collideOne(p, r, c) {
+    if (c.poly) {
+      if (p.x < c.x0 - r || p.x > c.x1 + r || p.z < c.z0 - r || p.z > c.z1 + r) return;
+      var e = polyEdge(c, p.x, p.z), inside = polyIn(c, p.x, p.z);
+      if (!inside && e[2] >= r * r) return;
+      var d = Math.sqrt(e[2]);
+      if (d < 1e-6) return;
+      var ux = (p.x - e[0]) / d, uz = (p.z - e[1]) / d; if (inside) { ux = -ux; uz = -uz; }
+      p.x = e[0] + ux * r; p.z = e[1] + uz * r; return;
+    }
+    if (c.ang !== undefined) {
+      var ddx = p.x - c.x, ddz = p.z - c.z; if (ddx * ddx + ddz * ddz > (c.br + r) * (c.br + r)) return;
+      var co = Math.cos(c.ang), si = Math.sin(c.ang), lx = co * ddx - si * ddz, lz = si * ddx + co * ddz;
+      var qx = Math.max(-c.hw, Math.min(lx, c.hw)), qz = Math.max(-c.hd, Math.min(lz, c.hd)), ex = lx - qx, ez = lz - qz, e2 = ex * ex + ez * ez;
+      if (e2 >= r * r) return;
+      if (e2 > 1e-8) { var ed = Math.sqrt(e2); lx = qx + ex / ed * r; lz = qz + ez / ed * r; }
+      else { var pl = lx + c.hw, pr = c.hw - lx, pt = lz + c.hd, pb = c.hd - lz, pm = Math.min(pl, pr, pt, pb); if (pm === pl) lx = -c.hw - r; else if (pm === pr) lx = c.hw + r; else if (pm === pt) lz = -c.hd - r; else lz = c.hd + r; }
+      p.x = c.x + co * lx + si * lz; p.z = c.z - si * lx + co * lz;
+      return;
+    }
+    if (p.x < c.x0 - r || p.x > c.x1 + r || p.z < c.z0 - r || p.z > c.z1 + r) return;
+    var nx = Math.max(c.x0, Math.min(p.x, c.x1)), nz = Math.max(c.z0, Math.min(p.z, c.z1));
+    var dx = p.x - nx, dz = p.z - nz, d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) return;
+    if (d2 > 1e-8) { var dd = Math.sqrt(d2); p.x = nx + dx / dd * r; p.z = nz + dz / dd * r; }
+    else { var l = p.x - c.x0, rr = c.x1 - p.x, t = p.z - c.z0, b = c.z1 - p.z, m = Math.min(l, rr, t, b); if (m === l) p.x = c.x0 - r; else if (m === rr) p.x = c.x1 + r; else if (m === t) p.z = c.z0 - r; else p.z = c.z1 + r; }
+  }
+  function collide(p, r, skip) {
+    var L = chAt(p.x, p.z), i, c;
+    for (i = 0; i < L.length; i++) { c = L[i]; if (c === skip || c.y0) continue; collideOne(p, r, c); }
+    for (i = 0; i < CH.dyn.length; i++) { c = CH.dyn[i]; if (c === skip || c.y0) continue; collideOne(p, r, c); }
+  }
+  function blockedBy(c, x, y, z) {
+    if (c.poly) return x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.h && polyIn(c, x, z);
+    if (c.ang !== undefined) { var dx = x - c.x, dz = z - c.z, co = Math.cos(c.ang), si = Math.sin(c.ang); return Math.abs(co * dx - si * dz) < c.hw && Math.abs(si * dx + co * dz) < c.hd && y < c.h; }
+    return x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1 && y < c.h && !(c.y0 > y);
+  }
+  function blocked(x, y, z) {
+    var L = chAt(x, z), i;
+    for (i = 0; i < L.length; i++) if (blockedBy(L[i], x, y, z)) return true;
+    for (i = 0; i < CH.dyn.length; i++) if (blockedBy(CH.dyn[i], x, y, z)) return true;
     return false;
   }
   function groundY(x, z) {
+    if (OSM) return 0;
     var bx = Math.round((x - 12) / 24) * 24 + 12, bz = Math.round((z - 12) / 24) * 24 + 12;
     if (!(Math.abs(x - bx) < 8.5 && Math.abs(z - bz) < 8.5 && Math.abs(bx) < WH - 8 && Math.abs(bz) < WH - 8)) return 0;
     return NOKERB[bx + ',' + bz + ',' + (x > bx ? 1 : 0) + (z > bz ? 1 : 0)] ? 0 : 0.25;
@@ -2331,33 +2690,39 @@ Rebirth.start(function () {
   }
 
   /* ---------- navigation: grid + flow fields so zombies and survivors walk around things ---------- */
-  var NX0 = -WH - 3, NCS = 1.5, NN = Math.ceil((WS + 6) / 1.5), navCost = new Float32Array(NN * NN), navDirty = true;
+  var NAVW = Math.min(WS + 6, 246), NCS = 1.5, NN = Math.ceil(NAVW / 1.5), NCX = OSM ? SHOP.x : 0, NCZ = OSM ? SHOP.z : 0, navCost = new Float32Array(NN * NN), navDirty = true;   // centred on NCX/NCZ
   var navP = { d: new Float32Array(NN * NN), cell: -1, t: -9 }, navH = { d: new Float32Array(NN * NN), cell: -1, hx: null, hz: null };
   var NDX = [1, -1, 0, 0, 1, 1, -1, -1], NDZ = [0, 0, 1, -1, 1, -1, 1, -1];
   var heapI = new Int32Array(NN * NN * 9), heapD = new Float32Array(NN * NN * 9);
-  function ncell(x, z) { var ix = Math.floor((x - NX0) / NCS), iz = Math.floor((z - NX0) / NCS); if (ix < 0 || iz < 0 || ix >= NN || iz >= NN) return -1; return iz * NN + ix; }
-  function ncx(i) { return NX0 + (i % NN + 0.5) * NCS; }
-  function ncz(i) { return NX0 + (((i / NN) | 0) + 0.5) * NCS; }
+  function ncell(x, z) { var ix = Math.floor((wd(NCX, x) + NAVW / 2) / NCS), iz = Math.floor((wd(NCZ, z) + NAVW / 2) / NCS); if (ix < 0 || iz < 0 || ix >= NN || iz >= NN) return -1; return iz * NN + ix; }
+  function ncx(i) { return wrapC(NCX - NAVW / 2 + (i % NN + 0.5) * NCS); }
+  function ncz(i) { return wrapC(NCZ - NAVW / 2 + (((i / NN) | 0) + 0.5) * NCS); }
   function buildNav() {
     navCost.fill(1);
-    for (var iz = 0; iz < NN; iz++) for (var ix = 0; ix < NN; ix++) { var x = NX0 + (ix + 0.5) * NCS, z = NX0 + (iz + 0.5) * NCS; if (Math.abs(x) > WH + 1.5 || Math.abs(z) > WH + 1.5) navCost[iz * NN + ix] = 0; }
-    var r = 0.5;
+    var OX = NCX - NAVW / 2, OZ = NCZ - NAVW / 2;   // window corner (cells are counted from here, across the wrap)
+    if (!OSM && WS + 6 <= NAVW + 0.01) for (var iz0 = 0; iz0 < NN; iz0++) for (var ix0 = 0; ix0 < NN; ix0++) { var x = OX + (ix0 + 0.5) * NCS, z = OZ + (iz0 + 0.5) * NCS; if (Math.abs(x) > WH + 1.5 || Math.abs(z) > WH + 1.5) navCost[iz0 * NN + ix0] = 0; }
     colliders.forEach(function (c) {
       if ((drive && c === drive.col) || c.y0) return;
       var r = c.thin ? 0.3 : 0.5, x0, x1, z0, z1, obb = c.ang !== undefined;
       if (obb) { x0 = c.x - c.br; x1 = c.x + c.br; z0 = c.z - c.br; z1 = c.z + c.br; } else { x0 = c.x0; x1 = c.x1; z0 = c.z0; z1 = c.z1; }
-      var ix0 = Math.max(0, Math.floor((x0 - r - NX0) / NCS)), ix1 = Math.min(NN - 1, Math.floor((x1 + r - NX0) / NCS));
-      var iz0 = Math.max(0, Math.floor((z0 - r - NX0) / NCS)), iz1 = Math.min(NN - 1, Math.floor((z1 + r - NX0) / NCS));
+      var sx = wd(NCX, (x0 + x1) / 2) - (x0 + x1) / 2 + NCX, sz = wd(NCZ, (z0 + z1) / 2) - (z0 + z1) / 2 + NCZ;   // shift across the wrap to the window's copy
+      sx = Math.round(sx / WS) * WS; sz = Math.round(sz / WS) * WS; sx = sx || 0; sz = sz || 0;
+      var lx0 = x0 + sx - OX, lx1 = x1 + sx - OX, lz0 = z0 + sz - OZ, lz1 = z1 + sz - OZ;
+      if (lx1 + r < 0 || lz1 + r < 0 || lx0 - r > NAVW || lz0 - r > NAVW) return;
+      var ix0 = Math.max(0, Math.floor((lx0 - r) / NCS)), ix1 = Math.min(NN - 1, Math.floor((lx1 + r) / NCS));
+      var iz0 = Math.max(0, Math.floor((lz0 - r) / NCS)), iz1 = Math.min(NN - 1, Math.floor((lz1 + r) / NCS));
       var co = obb ? Math.cos(c.ang) : 0, si = obb ? Math.sin(c.ang) : 0;
       for (var iz = iz0; iz <= iz1; iz++) for (var ix = ix0; ix <= ix1; ix++) {
-        var cx = NX0 + (ix + 0.5) * NCS, cz = NX0 + (iz + 0.5) * NCS;
-        if (obb) { var dx = cx - c.x, dz = cz - c.z; if (Math.abs(co * dx - si * dz) > c.hw + r || Math.abs(si * dx + co * dz) > c.hd + r) continue; }
+        var cx = OX + (ix + 0.5) * NCS - sx, cz = OZ + (iz + 0.5) * NCS - sz;
+        if (c.poly) { if (!polyIn(c, cx, cz) && polyEdge(c, cx, cz)[2] > r * r) continue; }
+        else if (obb) { var dx = cx - c.x, dz = cz - c.z; if (Math.abs(co * dx - si * dz) > c.hw + r || Math.abs(si * dx + co * dz) > c.hd + r) continue; }
         else if (cx < x0 - r || cx > x1 + r || cz < z0 - r || cz > z1 + r) continue;
         var i = iz * NN + ix;
         if (c.wall) { if (navCost[i] !== 0) navCost[i] = 14; } else navCost[i] = 0;
       }
     });
     navDirty = false; navP.cell = -1; navH.cell = -1;
+    if (typeof NET !== 'undefined') for (var fk in NET.fields) NET.fields[fk].cell = -1;
   }
   function flow(field, tx, tz) {
     var d = field.d; d.fill(Infinity); var st = ncell(tx, tz); field.cell = st; if (st < 0) return;
@@ -2393,15 +2758,17 @@ Rebirth.start(function () {
       var j = jz * NN + jx; if (d[j] < best) { best = d[j]; bj = j; }
     }
     if (bj < 0) return null;
-    var vx = ncx(bj) - x, vz = ncz(bj) - z, l = Math.hypot(vx, vz) || 1; return [vx / l, vz / l];
+    var vx = wd(x, ncx(bj)), vz = wd(z, ncz(bj)), l = Math.hypot(vx, vz) || 1; return [vx / l, vz / l];
   }
   function los(x1, z1, x2, z2) {
-    var dx = x2 - x1, dz = z2 - z1, L = Math.hypot(dx, dz); if (L > 60) return false;
+    var dx = wd(x1, x2), dz = wd(z1, z2), L = Math.hypot(dx, dz); if (L > 60) return false;
     var n = Math.ceil(L / 1.0);
     for (var k = 1; k < n; k++) { var t = k / n, i = ncell(x1 + dx * t, z1 + dz * t); if (i < 0 || navCost[i] !== 1) return false; }
     return true;
   }
   function updateNav() {
+    // the window moves with you: recentre once you're 50 m from its middle
+    if (WS + 6 > NAVW && Math.hypot(wd(NCX, P.x), wd(NCZ, P.z)) > 50) { NCX = Math.round(P.x / NCS) * NCS; NCZ = Math.round(P.z / NCS) * NCS; navDirty = true; }
     if (navDirty) buildNav();
     var pc = ncell(P.x, P.z);
     if (pc !== navP.cell && time - navP.t > 0.3) { flow(navP, P.x, P.z); navP.t = time; }
@@ -2534,7 +2901,7 @@ Rebirth.start(function () {
   var stashes = [], stashMat = new T.MeshBasicMaterial({ color: 0x5fd07a, transparent: true, opacity: 0.25, depthWrite: false, side: T.DoubleSide });
   function makeStashes() {
     stashes.forEach(function (st) { scene.remove(st.g); }); stashes = [];
-    for (var n = 0, tries = 0; n < 8 && tries < 200; tries++) {
+    for (var n = 0, tries = 0, NS2 = OSM ? 40 : 8; n < NS2 && tries < NS2 * 25; tries++) {
       var x = rnd(-WH + 4, WH - 4), z = rnd(-WH + 4, WH - 4);
       if (blocked(x, 0.5, z) || isSafe(x, z) || Math.hypot(x, z - 2) < 12) continue;
       var g = new T.Group(), crate = new T.Mesh(boxGeo(0.7, 0.5, 0.5), mat(0x4e5a3a)); crate.position.y = 0.25; g.add(crate);
@@ -3808,6 +4175,8 @@ Rebirth.start(function () {
     gasBtn.style.display = brakeBtn.style.display = drive ? 'flex' : 'none';
     // zombies
     spawnT -= dt;
+    // in the big city, zombies left far behind fade away so new ones can find you
+    if (OSM && (!NET.on || NET.host)) for (var zi = zombies.length - 1; zi >= 0; zi--) { var zq = zombies[zi]; if (!zq.dead && !zq.raid && minPlayerDist(zq.x, zq.z) > 140) { scene.remove(zq.h.root); zombies.splice(zi, 1); } }
     var cap = Math.min(40, Math.round(Math.min(22, 6 + Math.floor(time / 7)) * (1 + 0.6 * (NET.n - 1)))), alive = zombies.filter(function (z) { return !z.dead; }).length;
     if (NET.on && !NET.host) updatePuppets(dt);
     else if (spawnT <= 0 && alive < cap) {
@@ -4187,8 +4556,28 @@ Rebirth.start(function () {
     var tw = g.measureText(place).width + 10; g.fillStyle = 'rgba(10,11,13,0.72)'; rr(g, S / 2 - tw / 2, S - 17, tw, 14, 6); g.fill();
     g.fillStyle = st ? '#e8e4d8' : '#c9a86a'; g.fillText(place, S / 2, S - 5);
   }
+  // the minimap of real Denver: parks, lots, streets and buildings, drawn from cached paths per 60 m chunk
+  function osmChunkPaths(c) {
+    var P = { g: new Path2D(), p: new Path2D(), s: new Path2D(), w: new Path2D(), b: new Path2D(), r: {} };
+    function poly(path, pts) { pts.forEach(function (q, i) { if (i) path.lineTo(q[0], q[1]); else path.moveTo(q[0], q[1]); }); path.closePath(); }
+    c.areas.forEach(function (a) { poly(P[a.c] || P.s, a.p); });
+    c.blds.forEach(function (b) { poly(P.b, b.p); });
+    c.roads.forEach(function (sg) { var w = Math.round(sg.hw * 2), k = (sg.drive ? 'd' : 'p') + w; if (!P.r[k]) P.r[k] = new Path2D(); P.r[k].moveTo(sg.ax, sg.az); P.r[k].lineTo(sg.bx, sg.bz); });
+    c.paths = P;
+  }
+  function osmMini(g, vx, vz, vr) {
+    var S = OSMW.CH, list = [];
+    for (var ix = Math.floor((vx - vr) / S); ix <= Math.floor((vx + vr) / S); ix++) for (var iz = Math.floor((vz - vr) / S); iz <= Math.floor((vz + vr) / S); iz++) {
+      var c = OSMW.chunks.get(ix + ',' + iz); if (!c) continue; if (!c.paths) osmChunkPaths(c); list.push(c.paths);
+    }
+    [['g', '#2c3a26'], ['p', '#30343b'], ['s', '#45413b'], ['w', '#2f5a6e']].forEach(function (L) { g.fillStyle = L[1]; list.forEach(function (P) { g.fill(P[L[0]]); }); });
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    list.forEach(function (P) { for (var k in P.r) { g.strokeStyle = k[0] === 'd' ? '#3a3f48' : '#4a4640'; g.lineWidth = +k.slice(1); g.stroke(P.r[k]); } });
+    g.fillStyle = '#4a505a'; list.forEach(function (P) { g.fill(P.b); });
+  }
   function miniWorld(g, sc, vx, vz, vr) {
     function near(x0, x1, z0, z1) { return x1 > vx - vr && x0 < vx + vr && z1 > vz - vr && z0 < vz + vr; }
+    if (OSM) osmMini(g, vx, vz, vr); else {
     g.fillStyle = '#2b313a'; LINES.forEach(function (c) { g.fillRect(c - 4, -WH, 8, WS); g.fillRect(-WH, c - 4, WS, 8); });
     g.fillStyle = '#3a3f48'; g.fillRect(-4.5, -WH, 9, WS); g.fillRect(-WH, COLFAX_Z - 4.5, WS, 9); // Broadway, Colfax
     // Speer Blvd + Cherry Creek and downtown's diagonal streets (drawn as long strips, repeated across the wrap)
@@ -4208,11 +4597,12 @@ Rebirth.start(function () {
     g.fillStyle = '#2c3a26'; g.fillRect(-36 - 8.3, -12 - 8.3, 16.6, 16.6); g.fillRect(-36 - 8.3, 12 - 8.3, 16.6, 16.6); // Civic Center Park
     g.fillStyle = '#2a2622'; for (var ry = -12; ry < WH; ry += 24) g.fillRect(-108 - 8.3, ry - 8.3, 16.6, 16.6); // rail yards
     g.fillStyle = '#7a6a52'; for (var ry2 = -12; ry2 < WH; ry2 += 24) { g.fillRect(-108 - 3.9, ry2 - 8.5, 0.6, 17); g.fillRect(-108 + 3.3, ry2 - 8.5, 0.6, 17); }
+    }
     g.fillStyle = '#1e232b'; interiors.forEach(function (I) { if (near(I.x - I.w / 2, I.x + I.w / 2, I.z - I.d / 2, I.z + I.d / 2)) g.fillRect(I.x - I.w / 2, I.z - I.d / 2, I.w, I.d); });
     g.fillStyle = '#4a505a';
     colliders.forEach(function (c) { if (!c.tower || !near(c.x - 9, c.x + 9, c.z - 9, c.z + 9)) return; var co = Math.cos(c.ang), si = Math.sin(c.ang);
       g.beginPath(); [[-c.hw, -c.hd], [c.hw, -c.hd], [c.hw, c.hd], [-c.hw, c.hd]].forEach(function (q, i) { var x = c.x + co * q[0] + si * q[1], z = c.z - si * q[0] + co * q[1]; if (i) g.lineTo(x, z); else g.moveTo(x, z); }); g.closePath(); g.fill(); });
-    colliders.forEach(function (c) { if (c.y0 || c.ang !== undefined || !near(c.x0, c.x1, c.z0, c.z1)) return; if (c.rub) { g.fillStyle = '#4a443a'; g.fillRect(c.x0, c.z0, c.x1 - c.x0, c.z1 - c.z0); return; } if (c.wall) { g.fillStyle = '#b08a5a'; g.fillRect(c.x0, c.z0, c.x1 - c.x0, c.z1 - c.z0); return; } if (c.ang !== undefined || c.h < 3) return; g.fillStyle = c.shop ? '#6a4f22' : '#0b0d10'; g.fillRect(c.x0, c.z0, c.x1 - c.x0, c.z1 - c.z0); });
+    colliders.forEach(function (c) { if (c.y0 || c.poly || c.ang !== undefined || !near(c.x0, c.x1, c.z0, c.z1)) return; if (c.rub) { g.fillStyle = '#4a443a'; g.fillRect(c.x0, c.z0, c.x1 - c.x0, c.z1 - c.z0); return; } if (c.wall) { g.fillStyle = '#b08a5a'; g.fillRect(c.x0, c.z0, c.x1 - c.x0, c.z1 - c.z0); return; } if (c.ang !== undefined || c.h < 3) return; g.fillStyle = c.shop ? '#6a4f22' : '#0b0d10'; g.fillRect(c.x0, c.z0, c.x1 - c.x0, c.z1 - c.z0); });
     g.fillStyle = '#c9a23a'; g.beginPath(); g.arc(CAPITOL.x, CAPITOL.z, 3.2, 0, Math.PI * 2); g.fill(); // the Capitol's gold dome
     g.fillStyle = '#8fd3e8';
     carList.forEach(function (c) {
