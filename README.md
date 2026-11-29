@@ -56,3 +56,15 @@ Edit `/opt/rebirth/data/rebirth.yml` (the `env` lines), then run `sudo systemctl
 Some game content is stored encrypted in `data/modules/index.js` and only runs on a server that has the matching key.
 Put it in `/opt/rebirth/data/rebirth.yml` under `runtime > env` as `- "SECRETS_KEY=<32 characters>"`, then `sudo systemctl restart rebirth`.
 Without the key the server runs normally and that content is simply off.
+
+## Rooms and Sentinel (anti-cheat)
+
+Every shared city runs on the server as a room (`rebirth_room`); players find it through the `room` RPC.
+With `SECRETS_KEY` set, each room also runs Sentinel, which is part of the encrypted content:
+
+- **Everyone:** movement limits on foot and in cars (speed and teleport checks, with slack for lag and respawns).
+- **PvP test rooms** (switched on from MENU by the player running the zombies): fog of war (you only receive enemies you could know about), secret aim watermarks in enemy positions, hidden phantom players that only cheats can see, and server-checked hits.
+
+A cheater is removed from the room and blocked from online play for 24 hours. Every review and removal is saved in server-only storage
+(collection `sentinel`, readable in the Nakama console) and logged as `Sentinel review:` / `Sentinel enforce:` in `journalctl -u rebirth`.
+To lift a block early, delete that player's `sentinel` / `ban` object in the console's Storage page.

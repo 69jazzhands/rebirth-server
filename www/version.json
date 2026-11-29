@@ -1,6 +1,6 @@
 {
-"version": "0.9.13",
-"build": 202611282058,
+"version": "0.9.14",
+"build": 202611290041,
 "files": {
 "MODDING.md": [
 9109,
@@ -371,8 +371,8 @@
 "b1d4a9eb569f1c86dfc5c623c2c95fe0d37078d17f22e2e0ecebf1b941ef48d6"
 ],
 "index.html": [
-493063,
-"cc3d71ca3ef492c928fd62c71cf38cc0c7d8421992cd5eab87c3e550fd3ee560"
+501191,
+"b387d398dc7178c389dfcc6168a51f8c139196a27cf8929c6c73e098fd319090"
 ],
 "lib/basis/basis_transcoder.js": [
 57529,

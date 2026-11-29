@@ -347,6 +347,7 @@
   <p id="friendNote" style="font-size:13px;color:#a9a596;margin:4px 0"></p>
   <div id="friendList"></div>
   </div>
+  <div class="row" id="pvpRow" style="display:none"><span>PvP test<small id="pvpNote">Lets players in this room shoot each other, so Sentinel's aim checks can run. Only the player running the zombies can switch it.</small></span><div class="btns"><button class="act" id="pvpBtn">Turn on</button></div></div>
   <div class="row" id="leaveRow" style="display:none"><span>Back to the public city<small>Leave your private game.</small></span><div class="btns"><button class="act" id="leaveCode">Leave</button></div></div>
   <div class="sec">Settings</div>
   <div class="row" style="flex-wrap:wrap"><span>Graphics: <b id="gfxQName"></b><small id="gfxNote"></small></span><div class="btns" style="flex:1 1 100%;min-width:160px;flex-wrap:wrap"><input type="range" id="gfxQ" min="1" max="6" step="1" style="width:100%;accent-color:#9fe0b0"><div style="display:flex;flex-basis:100%;justify-content:space-between;font-size:11px;color:#a9a596"><span>Faster</span><span>Prettier</span></div></div></div>
@@ -3268,7 +3269,7 @@ Rebirth.start(function () {
     var o = camera.position, fx = Math.sin(yaw), fz = Math.cos(yaw), rx = -Math.cos(yaw), rz = Math.sin(yaw), anyHit = false, anyHead = false, anyKill = false, endT = 0;
     // in third person the bullet leaves your gun, so nothing between the camera and you can be hit
     var minT = 0.3; if (!firstPerson && !drive) minT = Math.max(0.3, (P.x - o.x) * camDir.x + (P.y + 1.4 - o.y) * camDir.y + (P.z - o.z) * camDir.z - 0.2);
-    var spread = curSpread();
+    var spread = curSpread(), pvpHits = {};
     for (var pl = 0; pl < w.pellets; pl++) {
       shotDir.copy(camDir);
       if (spread > 0) { var ang = RNG() * 6.283, rad = spread * Math.sqrt(RNG()); tmpUp.set(0, 1, 0); tmpRt.crossVectors(shotDir, tmpUp).normalize(); tmpUp.crossVectors(tmpRt, shotDir).normalize(); shotDir.addScaledVector(tmpRt, Math.cos(ang) * rad).addScaledVector(tmpUp, Math.sin(ang) * rad).normalize(); }
@@ -3280,12 +3281,14 @@ Rebirth.start(function () {
         if (h.z.dead || h.z.pend) anyKill = true;
         fxBurst(o.x + shotDir.x * h.t, o.y + shotDir.y * h.t, o.z + shotDir.z * h.t, h.head ? 0xb01a10 : 0x7a1410, h.head ? 14 : 8, 2.2);
       }
+      if (NET.pvp) { var ph = pvpRay(o, shotDir, hitBody ? t : maxT, minT); if (ph) { var HH = pvpHits[ph.e] || (pvpHits[ph.e] = { d: 0, h: false }); HH.d += w.dmg * (ph.head ? 1.6 : 1) * 0.3; HH.h = HH.h || ph.head; anyHit = true; anyHead = anyHead || ph.head; hitBody = true; t = ph.t; fxBurst(o.x + shotDir.x * ph.t, o.y + shotDir.y * ph.t, o.z + shotDir.z * ph.t, 0x8a1410, 8, 2.2); } }
       if (!hitBody && maxT < w.range - 0.1 && pl === 0) sfx('impact', o.x + shotDir.x * maxT, o.z + shotDir.z * maxT, { kind: 'hard', vol: 0.5, muffle: false });
       if (!hitBody && maxT < w.range - 0.1) fxBurst(o.x + shotDir.x * maxT, o.y + shotDir.y * maxT, o.z + shotDir.z * maxT, 0xb8b0a0, 5, 1.6);
       if (pl === 0) endT = anyHit ? t : maxT;
       shootBarrels(o, shotDir, anyHit ? t : maxT + 0.7, minT);
       var ch = rayCar(o, shotDir, anyHit ? t : maxT); if (ch) { damageCar(ch.c, w.dmg * 0.25); fxBurst(o.x + shotDir.x * ch.t, o.y + shotDir.y * ch.t, o.z + shotDir.z * ch.t, 0xffd890, 4, 1.4); if (pl === 0 && !anyHit) endT = Math.min(endT, ch.t); }
     }
+    pvpSend(pvpHits);
     if (anyHit) { crossEl.className = anyKill ? 'kill' : anyHead ? 'head' : 'hit'; crossT = anyKill ? 0.32 : anyHead ? 0.2 : 0.12; }
     P.bloom = Math.min(GUNFEEL[P.weapon].maxBloom, (P.bloom || 0) + GUNFEEL[P.weapon].bloom); P.shotT = time;
     var kk = GUNFEEL[P.weapon].kick * (1 - pm('o6')); kickAcc += kk; pitch = Math.min(0.75, pitch + kk);
@@ -4133,7 +4136,7 @@ Rebirth.start(function () {
     g.restore();
     function edge(p) { var dx = p[0] - S / 2, dy = p[1] - S / 2, m = S / 2 - 9, d = Math.max(Math.abs(dx), Math.abs(dy)); if (d > m) return [S / 2 + dx / d * m, S / 2 + dy / d * m, 1]; return [p[0], p[1], 0]; }
     survivors.forEach(function (s) { if (s.state !== 'wait') return; var p = edge(toS(s.x, s.z)); iconSurv(g, p[0], p[1], p[2] ? 4.5 : 5.5); });
-    for (var rk in NET.remotes) { var RR = NET.remotes[rk], rq = edge(toS(RR.x, RR.z)); g.fillStyle = '#6fd08a'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.arc(rq[0], rq[1], 4.5, 0, 7); g.fill(); g.stroke(); }
+    if (!NET.pvp) for (var rk in NET.remotes) { var RR = NET.remotes[rk], rq = edge(toS(RR.x, RR.z)); g.fillStyle = '#6fd08a'; g.strokeStyle = '#000'; g.lineWidth = 1.5; g.beginPath(); g.arc(rq[0], rq[1], 4.5, 0, 7); g.fill(); g.stroke(); }
     if (backpack) { var bp = edge(toS(backpack.x, backpack.z)); iconPack(g, bp[0], bp[1], 5.5); }
     if (base) { var bsp = edge(toS(base.x, base.z)); iconBase(g, bsp[0], bsp[1], 6, baseThreat); }
     var sp = edge(toS(SHOP.x, SHOP.z)); iconShop(g, sp[0], sp[1], sp[2] ? 5.5 : 7);
@@ -4565,10 +4568,14 @@ Rebirth.start(function () {
     function who(name, tag) { var r = document.createElement('div'); r.className = 'row'; var t = document.createElement('span'); t.textContent = name; if (tag) { var sm = document.createElement('small'); sm.textContent = tag; t.appendChild(sm); } r.appendChild(t); list.appendChild(r); }
     if (on) {
       who(myName + ' (you)', NET.n > 1 ? (NET.host ? 'Running the zombies for everyone' : 'Connected') : 'Nobody else is here yet');
-      for (var k in NET.remotes) { var R = NET.remotes[k]; who(R.name, (k === NET.hostPeer ? 'Running the zombies. ' : '') + 'HP ' + (R.pr && R.pr.hp || 0) + ', ' + Math.round(Math.hypot(R.x - P.x, R.z - P.z)) + ' m away'); }
+      if (!NET.pvp) for (var k in NET.remotes) { var R = NET.remotes[k]; who(R.name, (k === NET.hostPeer ? 'Running the zombies. ' : '') + 'HP ' + (R.pr && R.pr.hp || 0) + ', ' + Math.round(Math.hypot(R.x - P.x, R.z - P.z)) + ' m away'); }
+      else who((NET.n - 1) + ' other player' + (NET.n === 2 ? '' : 's'), 'PvP test: where they are stays hidden');
     }
     document.getElementById('codeNote').textContent = NET.code ? 'You are in private game ' + NET.code.toUpperCase() + '. Send friends this code (Invite includes it).' : 'Play with only your friends: make a code and invite them, or enter the code a friend sent you.';
     document.getElementById('leaveRow').style.display = NET.code ? 'flex' : 'none';
+    document.getElementById('pvpRow').style.display = NET.srv && on ? 'flex' : 'none';
+    document.getElementById('pvpBtn').textContent = NET.pvp ? 'Turn off' : 'Turn on'; document.getElementById('pvpBtn').disabled = !NET.host;
+    document.getElementById('pvpNote').textContent = (NET.pvp ? 'On: players in this room can shoot each other. ' : 'Lets players in this room shoot each other, so Sentinel\'s aim checks can run. ') + (NET.host ? 'You run the zombies, so you can switch it.' : 'Only the player running the zombies can switch it.');
     ['makeCode', 'joinCode', 'leaveCode'].forEach(function (id) { document.getElementById(id).disabled = !NET.lobby || !NET.lobby.join; });
     syncQualityUI();
     if (NK.on) { renderFriends(); nkFriends(); document.getElementById('inviteNote').textContent = 'Shares your friend code and a link to play. Friends on any phone, PC or console can join.'; }
@@ -4890,12 +4897,18 @@ Rebirth.start(function () {
   }
   function nkJoin(name) {
     NK.roomName = name;
-    return NK.socket.createMatch(name).then(nkRoom).then(function (r) { for (var k in NK.invites) if (NK.invites[k].room === name) delete NK.invites[k]; setTimeout(nkSetStatus, 0); return r; });
+    var made = NK.client.rpc(NK.session, 'room', { name: name }).then(function (res) {
+      var id = res && res.payload && (typeof res.payload === 'string' ? JSON.parse(res.payload) : res.payload).id; if (!id) throw new Error('no room');
+      return NK.socket.joinMatch(id).then(function (m) { NET.srv = true; return m; }, function (e) { var why = e && (e.message || (e.error && e.error.message)) || ''; if (/Sentinel/.test(why)) { netStatus(why); NET.barred = why; throw e; } throw e; });
+    }, function () { NET.srv = false; return NK.socket.createMatch(name); });
+    return made.then(nkRoom).then(function (r) { for (var k in NK.invites) if (NK.invites[k].room === name) delete NK.invites[k]; setTimeout(nkSetStatus, 0); return r; });
   }
   function nkSocket() {
     var sock = NK.client.createSocket(NK.ssl, false); NK.socket = sock;
     sock.onmatchdata = function (md) {
-      var r = NK.rooms[md.match_id]; if (!r || !md.presence) return;
+      var r = NK.rooms[md.match_id]; if (!r || (!md.presence && [3, 5, 8, 9].indexOf(+md.op_code) < 0)) return;
+      var op = +md.op_code;
+      if (op === 3 || op === 5 || op === 8 || op === 9) { var dv = nkDecode(md.data); if (dv && NK.rooms[md.match_id] === NET.room) srvMsg(op, dv); return; }
       var o = r._others[md.presence.session_id]; if (!o) { r._add(md.presence); o = r._others[md.presence.session_id]; if (!o) return; }
       var v = nkDecode(md.data); if (v) { o.presence = v; o.seen = Date.now(); }
     };
@@ -5142,6 +5155,7 @@ Rebirth.start(function () {
     var live = running && document.getElementById('over').style.display !== 'flex';
     var o = { g: live ? 1 : 0, n: myName, hp: Math.max(0, Math.ceil(P.hp)), mh: P.maxHp, p: [r1(P.x), r1(P.z), r2(P.y), r2(P.face), r2(pitch)], m: r1(NET.spd), a: P.aimT > 0 ? 1 : 0, w: P.weapon, sf: inSafe || shielded() ? 1 : 0, bb: shielded() ? 1 : 0,
       dr: drive ? [carList.indexOf(drive), r1(drive.x), r1(drive.z), r2(drive.ang)] : 0, sh: NET.shots, hi: NET.hits,
+      ab: r2(Math.atan2(camDir.z, camDir.x)), k: PVP.k || undefined,
       dz: bldgs.filter(function (b) { return b.stage >= 3; }).map(function (b) { return b.i; }).slice(-60), dc: carList.filter(function (c) { return c.burnt; }).map(function (c) { return carList.indexOf(c); }).slice(-40) };
     if (NET.host && live) { o.zs = zState(); o.zd = NET.dmg; o.zk = NET.kills; o.ac = SENT.flags; } else { o.zs = null; o.zd = null; o.zk = null; o.ac = null; }
     o.hi = NET.hits.slice(-16);
@@ -5295,7 +5309,7 @@ Rebirth.start(function () {
         scene.add(h.root);
         R = NET.remotes[p.peer] = { peer: p.peer, h: h, tag: makeTag(), x: pr.p[0], z: pr.p[1], y: pr.p[2], face: pr.p[3], phase: 0 };
         NET.lastShot[p.peer] = (pr.sh && pr.sh.length) ? pr.sh[pr.sh.length - 1][0] : 0;
-        say((pr.n || 'A survivor') + ' joined the city.');
+        if (!NET.pvp) say((pr.n || 'A survivor') + ' joined the city.');
       }
       R.pr = pr; R.safe = !!pr.sf; R.name = pr.n || 'Survivor';
       (pr.dz || []).forEach(function (i) { var b = bldgs[i]; if (b && b.stage < 3) collapseBldg(b, true); });
@@ -5314,6 +5328,7 @@ Rebirth.start(function () {
         else { R.h.RA.sh.rotation.x = s * 0.5 * ml; R.h.RA.el.rotation.x = -0.45; R.h.LA.sh.rotation.x = -s * 0.5 * ml; R.h.LA.sh.rotation.z = 0; }
         R.h.root.position.set(R.x, R.y, R.z); R.h.root.rotation.y = R.face;
       }
+      if (NET.pvp) { R.h.root.visible = false; R.tag.style.display = 'none'; if (R.dome) R.dome.visible = false; return; }
       if (pr.sh) { var ls = NET.lastShot[p.peer] || 0, ms = ls; pr.sh.forEach(function (sh) { if (sh[0] > ls) { ms = Math.max(ms, sh[0]); remoteShot(sh); } }); NET.lastShot[p.peer] = ms; }
       // name tag with health
       tagV.set(R.x, (R.inCar ? R.inCar.y + 2.5 : R.y + 2.05), R.z).project(camera);
@@ -5326,25 +5341,104 @@ Rebirth.start(function () {
         R.tag.querySelector('.hpnum').textContent = R.name;
       }
     });
-    for (var pk in NET.remotes) if (!seen[pk]) { var Q = NET.remotes[pk]; scene.remove(Q.h.root); if (Q.dome) scene.remove(Q.dome); Q.tag.remove(); delete NET.remotes[pk]; delete NET.fields[pk]; say(Q.name + ' left the city.'); }
+    for (var pk in NET.remotes) if (!seen[pk]) { var Q = NET.remotes[pk]; scene.remove(Q.h.root); if (Q.dome) scene.remove(Q.dome); Q.tag.remove(); delete NET.remotes[pk]; delete NET.fields[pk]; if (!NET.pvp) say(Q.name + ' left the city.'); }
     rTracers.forEach(function (L) { L.material.opacity = Math.max(0, L.material.opacity - dt * 10); });
   }
   function netTick(dt) {
+    pvpTick(dt);
     if (!NET.on || !NET.room) return;
     var r = NET.room, ps; try { ps = r.peers(); } catch (e) { return; }
     var me = null, live = [];
     for (var i = 0; i < ps.length; i++) { var p = ps[i]; if (p.sameTab) me = p.peer; else if (p.kind !== 'agent' && p.presence && p.presence.g === 1 && p.presence.p) live.push(p); }
     NET.me = me; NET.n = live.length + 1;
     var cands = live.map(function (p) { return p.peer; }); if (me && running) cands.push(me); cands.sort();
-    var wasHost = NET.host; NET.hostPeer = cands[0] || me; NET.host = !live.length || NET.hostPeer === me;
+    var wasHost = NET.host;
+    if (NET.srv && NET.srvHost) { NET.hostPeer = NET.srvHost; NET.host = NET.srvHost === me; } else { NET.hostPeer = cands[0] || me; NET.host = !live.length || NET.hostPeer === me; }
+    var all = ps.filter(function (p) { return !p.sameTab && p.kind !== 'agent' && p.presence && p.presence.g === 1; });
+    if (NET.pvp) NET.n = all.length + 1;
     if (wasHost && !NET.host) becomeGuest(); else if (!wasHost && NET.host) becomeHost();
     var sp = Math.hypot(P.x - NET.lx, P.z - NET.lz) / Math.max(dt, 1e-3); NET.spd += (Math.min(8, sp) - NET.spd) * Math.min(1, dt * 8); NET.lx = P.x; NET.lz = P.z;
     syncRemotes(live, dt);
-    if (NET.host) hostRead(live); else guestRead(live);
+    if (NET.host) hostRead(live); else guestRead(all);
     NET.tick -= dt;
-    if (NET.tick <= 0) { NET.tick = 1 / 15; try { r.presence(myPresence()).catch(function (e) { if (e && e.code && e.code !== 'upstream_error') netStatus('Online, but sending failed: ' + e.code + (e.message ? ' (' + e.message + ')' : '')); }); } catch (e) {} }
+    if (NET.tick <= 0) { NET.tick = NET.srv ? 1 / 20 : 1 / 15; camera.getWorldDirection(camDir); try { r.presence(myPresence()).catch(function (e) { if (e && e.code && e.code !== 'upstream_error') netStatus('Online, but sending failed: ' + e.code + (e.message ? ' (' + e.message + ')' : '')); }); } catch (e) {} }
   }
 
+
+  /* ---------- server rooms: Sentinel notices, the room host, and the PvP test ----------
+     In PvP the server sends each player only the enemies they could know about (fog of war), with tiny secret
+     offsets in their positions, plus hidden "phantom" players behind walls that only a cheat would ever see.
+     So this game draws an enemy only while there is a clear line to them, and never on the map, GPS or with a name. */
+  var PVP = { on: false, k: 0, snap: [], ents: {}, lastHurt: 0 };
+  function srvMsg(op, d) {
+    if (op === 9) {
+      NET.srvHost = d.host || null;
+      var was = NET.pvp; NET.pvp = !!d.pvp; PVP.on = NET.pvp;
+      if (NET.pvp !== was) { say(NET.pvp ? 'PvP test is ON in this room: other players can shoot you, and you them.' : 'PvP test is off.'); if (!NET.pvp) pvpClear(); if (menuOpen()) renderMenu(); }
+    } else if (op === 3) { PVP.k = d.t; PVP.snap = d.e || []; }
+    else if (op === 5) {
+      if (!running || inSafe || shielded() || P.hp <= 0 || !NET.pvp) return;
+      if (drive) { drive.hp -= d.d * 0.5; return; }
+      P.hp -= d.d * (1 - pm('o1')); P.hurtT = 0.5; PVP.lastHurt = time;
+      if (P.hp <= 0 && document.getElementById('over').style.display !== 'flex') { say('Shot down by another player.'); onDeath(); }
+    } else if (op === 8) {
+      var why = (d.why || []).join('; ');
+      NET.barred = 'Sentinel removed you from online play for ' + (d.hours || 24) + ' hours' + (why ? ' (' + why + ')' : '') + '.';
+      say(NET.barred); netStatus('Offline: ' + NET.barred);
+      NET.on = false; pvpClear(); for (var rk2 in NET.remotes) { var Q2 = NET.remotes[rk2]; scene.remove(Q2.h.root); Q2.tag.remove(); if (Q2.dome) scene.remove(Q2.dome); } NET.remotes = {}; NET.pvp = false;
+    }
+  }
+  function pvpClear() { for (var id in PVP.ents) { var E = PVP.ents[id]; scene.remove(E.h.root); } PVP.ents = {}; PVP.snap = []; }
+  function pvpSeen(x, z) { return wdist(x, z, P.x, P.z) < 1.5 || los(P.x, P.z, P.x + wd(P.x, x), P.z + wd(P.z, z)); }
+  function pvpTick(dt) {
+    if (!NET.pvp) { if (PVP.snap.length) pvpClear(); return; }
+    var seen = {}, k = Math.min(1, dt * 12);
+    PVP.snap.forEach(function (e) {
+      var id = e[0], x = P.x + wd(P.x, e[1]), z = P.z + wd(P.z, e[2]), E = PVP.ents[id]; seen[id] = 1;
+      var vis = running && pvpSeen(x, z);
+      if (!E) {
+        if (!vis) return;
+        var h = makeHuman({ skin: 0x9a7a62, shirt: 0x4a4a46, jacket: 0x2e2f2c, pants: 0x2b3446, shoes: 0x2a221c, beanie: 0x2e2f2c, sleeves: 1, scale: 0.94 });
+        h.box(0.36, 0.42, 0.2, mat(0x5a4a3a), 0, 0.4, -0.22, h.torso); h.box(0.06, 0.2, 0.12, gunMat, 0, -0.4, 0.03, h.RA.el);
+        scene.add(h.root); E = PVP.ents[id] = { id: id, h: h, x: x, z: z, y: groundY(x, z), face: e[3], phase: 0 };
+      }
+      E.vis = vis; E.car = e[6] >= 0 ? carList[e[6]] : null;
+      if (Math.abs(x - E.x) > 20 || Math.abs(z - E.z) > 20) { E.x = x; E.z = z; }
+      E.x += (x - E.x) * k; E.z += (z - E.z) * k; E.y = groundY(E.x, E.z); E.face += angDiff(e[3], E.face) * k;
+      if (E.car) { setCarPose(E.car, E.x, E.z, e[3], k); E.h.root.visible = false; return; }
+      E.h.root.visible = vis;
+      var ml = Math.min(1, (e[4] || 0) / 4.2); E.phase += dt * 9 * ml;
+      var sw = walkPose(E.h, E.phase, ml * 0.9, false);
+      if (e[5]) { E.h.RA.sh.rotation.x = -Math.PI / 2; E.h.RA.el.rotation.x = 0; E.h.LA.sh.rotation.x = -1.25; E.h.LA.sh.rotation.z = -0.55; }
+      else { E.h.RA.sh.rotation.x = sw * 0.5 * ml; E.h.RA.el.rotation.x = -0.45; E.h.LA.sh.rotation.x = -sw * 0.5 * ml; E.h.LA.sh.rotation.z = 0; }
+      E.h.root.position.set(E.x, E.y, E.z); E.h.root.rotation.y = E.face;
+    });
+    for (var id in PVP.ents) if (!seen[id]) { scene.remove(PVP.ents[id].h.root); delete PVP.ents[id]; }
+  }
+  // a bullet against the enemies you can see: a body-sized cylinder, head on top
+  function pvpRay(o, d, maxT, minT) {
+    var best = null, bt = maxT;
+    for (var id in PVP.ents) {
+      var E = PVP.ents[id]; if (!E.vis || E.car) continue;
+      var ex = o.x + wd(o.x, E.x), ez = o.z + wd(o.z, E.z), ox = o.x - ex, oz = o.z - ez, a = d.x * d.x + d.z * d.z, R = 0.42, b = 2 * (ox * d.x + oz * d.z), c = ox * ox + oz * oz - R * R, disc = b * b - 4 * a * c;
+      if (a < 1e-6 || disc < 0) continue;
+      var t = (-b - Math.sqrt(disc)) / (2 * a); if (t < (minT || 0.3)) t = (-b + Math.sqrt(disc)) / (2 * a);
+      if (t < (minT || 0.3) || t > bt) continue;
+      var y = o.y + d.y * t; if (y < E.y - 0.1 || y > E.y + 1.85) continue;
+      bt = t; best = { e: E.id, t: t, head: y > E.y + 1.5 };
+    }
+    return best;
+  }
+  function pvpSend(hits) {
+    if (!NET.pvp || !NK.socket || !NET.room || !NET.room.matchId) return;
+    camera.getWorldDirection(camDir); var ab = Math.atan2(camDir.z, camDir.x);
+    for (var id in hits) { var H = hits[id]; try { Promise.resolve(NK.socket.sendMatchState(NET.room.matchId, 4, JSON.stringify({ e: +id, d: Math.round(H.d), h: H.h ? 1 : 0, k: PVP.k, ab: r2(ab) }))).catch(function () {}); } catch (e) {} }
+  }
+  function pvpToggle() {
+    if (!NET.srv || !NET.host || !NK.socket || !NET.room) { say('Only the player running the zombies can switch the PvP test.'); return; }
+    try { Promise.resolve(NK.socket.sendMatchState(NET.room.matchId, 6, JSON.stringify({ on: !NET.pvp }))).catch(function () {}); } catch (e) {}
+  }
+  document.getElementById('pvpBtn').addEventListener('click', pvpToggle);
   /* ---------- controller (Gamepad API: Xbox, PlayStation, generic) ---------- */
   var pad = { lx: 0, ly: 0, rx: 0, ry: 0, rt: 0, lt: 0, fire: false, prev: [], used: false, navT: 0, focus: -1, id: '' };
   var promptEl = document.getElementById('prompt');
