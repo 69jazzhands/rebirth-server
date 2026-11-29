@@ -87,8 +87,9 @@ window.Rebirth = (function () {
         try { if (m.init) m.init(api(m)); R.loaded.push(m.id); }
         catch (e) { R.failed.push({ id: m.id, error: String(e && e.message || e) }); console.warn('[Rebirth] mod ' + m.id + ' init failed', e); }
       });
-      game();
-      R.emit('ready', R.game);
+      // R.before (optional): something the game needs before it builds its world, e.g. checking for map tiles
+      var go = function () { game(); R.emit('ready', R.game); };
+      if (R.before) { var once = false; try { R.before(function () { if (!once) { once = true; go(); } }); } catch (e) { if (!once) { once = true; go(); } } } else go();
     }
     next();
   };
