@@ -318,7 +318,7 @@
   <p>Night has fallen on Denver. Fight the dead, loot, rescue survivors, and build a settlement. Tap a heading below to read how it works.</p>
   <details><summary>Searching for loot</summary><p>Every floor of a building has loot lying around, and what you find depends on the room: ammo in police armories, medkits in clinics and bathrooms, food in kitchens, vehicle parts in garages. Fridges, cabinets, lockers, desks, crates, counters, shelves, ovens, vending machines and workbenches can be searched: walk up to one and press E (or USE, or the A button). Searching takes a couple of seconds and makes a little noise (less when crouching), and taking damage or walking away stops it. A searched container is empty for about 15 minutes.</p></details>
   <details><summary>Buildings with floors</summary><p>About a hundred of downtown's real buildings can be entered: homes, offices, shops, clinics, police stations, garages, hotels, diners, churches and libraries, each with its own kind of rooms. Most have two to four floors joined by a stairwell (take the stairs at the landing; the floor you're on decides who can see and reach you). Zombies hear you through the floors and will find the stairs. The rooms are only built while someone is nearby, so the city stays light enough for phones.</p></details>
-  <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). Online, the map is the whole Denver metro, about 63 km across: downtown is always there, and the rest is loaded around you from the game server as you go (it can take a moment to appear when you drive fast). Without the server it's downtown only. The world wraps around at its edges: a ring road, the Perimeter, runs all the way round, so driving off one edge brings you back on the Perimeter at the opposite edge.</p></details>
+  <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). Online, the map is as big as the game server has built: all of Colorado (700 km across), or the whole lower 48 United States, or at least the Denver metro. Downtown is always there, and the rest is loaded around you from the server as you go (it can take a moment to appear when you drive fast). Without the server it's downtown only. The land is flat for now: no mountains yet. The world wraps around at its edges: a ring road, the Perimeter, runs all the way round, so driving off one edge brings you back on the Perimeter at the opposite edge.</p></details>
   <details><summary>Art credits</summary><p>Full graphics use free CC0 (public-domain) scans found through BlenderKit: Asphalt and Junked Tire by PBRPX; Concrete Pavement, Red Bricks 02, Concrete Wall 009, Dirty Tiles, Rusty Metal 05, Cobblestone Street Night, Barrel 02, Trashbag and Metal Trash Can by Poly Haven; Nostalgic Damaged Wall Paint by Dmitriy Makarov; Lowpoly concrete barriers by SPLEEN.VISION Adam; EUR-Pallet by LensError Error. Characters and zombies: built with MakeHuman / MPFB and its CC0 asset packs (skins, clothes, hair), turned into zombies for Rebirth. Engine: three.js (MIT); texture compression: Basis Universal (Apache 2.0).</p></details>
   <details id="helpTouch"><summary>Touch controls (phone and tablet)</summary><p>Tap the round button at the top right for the menu wheel (inventory, skills, base, camera, flashlight and the game menu); you can also hold it, slide to an option and let go. The INTERACT button appears when there is something to use: a car, the trader, a forge or your settlement. Move with the joystick in the bottom-left corner; push it all the way out to sprint. CROUCH, next to the joystick, keeps you quiet and low. Drag anywhere else to look. FIRE shoots exactly where the dot points; headshots do double damage. To aim down the sights, double-tap the right half of the screen or tap AIM: the view zooms in, shots are tighter and you move slower. Do it again to stop aiming. RELOAD reloads before the magazine runs dry. With a melee weapon in hand, FIRE swings it at whatever is in front of you. The buttons next to FIRE switch guns and use a medkit. The top-right buttons switch the camera view and the flashlight and open SKILLS, BASE and INVENTORY. Your health bar floats above you in third person and sits under the map in first person. The city wraps around: walk or drive off one edge and you come back in on the other side. While any menu is open (inventory, trunk, trader, forge, skills, base or the game menu) a green bubble protects you: zombies already within 14 m disappear and come back 36 to 52 m away, nothing can hurt you, and any that come close are pushed out, until 1.5 seconds after you close it.</p></details>
   <details id="helpPad"><summary id="helpPadT">Controller</summary><p id="helpPadP">Xbox, PlayStation and most Bluetooth or USB controllers work. Left stick: move, or steer in a car. Left stick click: sprint. D-pad down: crouch (builds a wall at your base). Right stick: look. Right trigger: fire, or gas in a car. Left trigger: aim down the sights (hold), or brake and reverse in a car. Right stick click: reload. A / Cross: drive, exit, repair or trade. B / Circle: medkit. X / Square: switch gun. Y / Triangle: camera view. LB: turret. RB: trap. D-pad up: flashlight. D-pad down: wall. D-pad left: base. View/Share: inventory. Start/Options: menu. D-pad right or Menu/Options: skills. In menus, the D-pad or left stick moves between buttons, A presses, B closes, and the right stick scrolls.</p></details>
@@ -519,18 +519,23 @@ Rebirth.before = function (go) {
   if (!base) {
     var s = /[?&]server=([^&]+)/.exec(q), saved = ''; try { saved = localStorage.getItem('rebirthServer') || ''; } catch (e) {}
     var srv = s ? decodeURIComponent(s[1]) : (saved || window.REBIRTH_SERVER || '');
-    if (srv) try { base = new URL(/^\w+:\/\//.test(srv) ? srv : 'https://' + srv).origin + '/tiles/v1/'; } catch (e) {}
-  }
+    if (srv) try { base = new URL(/^\w+:\/\//.test(srv) ? srv : 'https://' + srv).origin + '/tiles/'; } catch (e) {}
+  } else if (!/\/v\d+\/?$/.test(base)) base = base.replace(/\/?$/, '/');
   if (!base || /[?&](metro=0|grid=1)/.test(q) || !window.fetch || !Rebirth.content.osm) return go();
   if (base.slice(-1) !== '/') base += '/';
+  // a base ending in /v1/ or /v2/ is used as it is; otherwise the newest map there: v2 (Colorado, the US), else v1 (the metro)
+  var tries = /\/v\d+\/$/.test(base) ? [base] : [base + 'v2/', base + 'v1/'];
   if (window.__bootStage) try { window.__bootStage('checking the map'); } catch (e) {}
   var done = false, ctl = window.AbortController ? new AbortController() : null;
   function finish() { if (!done) { done = true; clearTimeout(timer); go(); } }
-  var timer = setTimeout(function () { if (ctl) ctl.abort(); finish(); }, 4000);
-  fetch(base + 'index.json', ctl ? { signal: ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error('no tiles'); return r.json(); }).then(function (ix) {
-    if (!done && ix && ix.v === 1 && ix.tiles && ix.tiles.length && ix.core === Rebirth.content.osm.wh) { ix.base = base; window.REBIRTH_METRO = ix; }
-    finish();
-  }).catch(finish);
+  var timer = setTimeout(function () { if (ctl) ctl.abort(); finish(); }, 4500);
+  function ok(ix) { return ix && ix.core === Rebirth.content.osm.wh && ((ix.v === 1 && ix.tiles && ix.tiles.length) || (ix.v === 2 && ix.bundle > 0)); }
+  (function next(i) {
+    if (done || i >= tries.length) return finish();
+    fetch(tries[i] + 'index.json', ctl ? { signal: ctl.signal } : {}).then(function (r) { if (!r.ok) throw new Error('no tiles'); return r.json(); }).then(function (ix) {
+      if (done) return; if (ok(ix)) { ix.base = tries[i]; window.REBIRTH_METRO = ix; finish(); } else next(i + 1);
+    }).catch(function () { next(i + 1); });
+  })(0);
 };
 Rebirth.start(function () {
   var T = window.THREE;
@@ -809,6 +814,8 @@ Rebirth.start(function () {
     var guv = ground.geometry.attributes.uv; for (var gi = 0; gi < guv.count; gi++) guv.setXY(gi, guv.getX(gi) * GROUND_S / 2.5, guv.getY(gi) * GROUND_S / 2.5); guv.needsUpdate = true;
     var plT = canvasTex(128, 128, function (g, w, h) { noise(g, w, h, '#58534c', 0.2, 3000); g.strokeStyle = 'rgba(25,22,20,0.5)'; g.lineWidth = 1.5; for (var k = 0; k <= 128; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, h); g.stroke(); g.beginPath(); g.moveTo(0, k); g.lineTo(w, k); g.stroke(); } });
     OSM_PLAZAM = new T.MeshLambertMaterial({ map: plT }); OSM_PLAZAM.userData.flat = 1;
+    // outside downtown the ground between streets is dead grass and dirt, not pavement
+    if (METRO) { var dirtT = cosmetic(function () { return canvasTex(128, 128, function (g, w, h) { noise(g, w, h, '#3b3a2b', 0.32, 4000); g.fillStyle = 'rgba(70,64,44,0.35)'; for (var k = 0; k < 40; k++) { g.beginPath(); g.arc(RNG() * w, RNG() * h, rnd(3, 12), 0, 6.3); g.fill(); } }); }); OSM_DIRTM = new T.MeshLambertMaterial({ map: dirtT, color: 0x9a9a8a }); OSM_DIRTM.userData.flat = 1; }
   }
 
   var lineM = new T.MeshBasicMaterial({ color: 0xb8962e, fog: true });
@@ -996,7 +1003,8 @@ Rebirth.start(function () {
   // static scenery is merged per material AND per block (40-60 m) of the city, so blocks outside the view are skipped
   function finalizeStatic() { mergeStatInto(STAT, scene, GQ.cell); STAT.clear(); }
   // merge a batch of static parts into one mesh per material (and per cell of the city when cell is given)
-  function mergeStatInto(MAP, parent, cell) {
+  function mergeStatInto(MAP, parent, cell, origin) {
+    var O = origin ? new T.Matrix4().makeTranslation(-origin[0], 0, -origin[1]) : null, _M = new T.Matrix4();
     // plain single-colour materials with the same finish share one draw, with the colour stored per vertex
     var CELLS = new Map();
     MAP.forEach(function (list, m) {
@@ -1016,11 +1024,11 @@ Rebirth.start(function () {
         if (useC) g.setAttribute('color', new T.Float32BufferAttribute(col, 3));
         g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
         g.computeBoundingSphere();
-        var mesh = new T.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = !m.userData.flat; parent.add(mesh);
+        var mesh = new T.Mesh(g, m); mesh.receiveShadow = true; mesh.castShadow = !m.userData.flat; if (O) mesh.position.set(origin[0], 0, origin[1]); parent.add(mesh);
         pos = []; nor = []; uv = []; col = [];
       }
       list.forEach(function (q) {
-        var g = q.g.index ? q.g.toNonIndexed() : q.g.clone(); g.applyMatrix4(q.M);
+        var g = q.g.index ? q.g.toNonIndexed() : q.g.clone(); g.applyMatrix4(O ? _M.multiplyMatrices(O, q.M) : q.M);
         var p = g.attributes.position.array, n = g.attributes.normal.array, u = g.attributes.uv ? g.attributes.uv.array : null, k;
         for (k = 0; k < p.length; k++) { pos.push(p[k]); nor.push(n[k]); }
         if (useC) for (k = 0; k < p.length; k += 3) col.push(q.c.r, q.c.g, q.c.b);
@@ -1445,7 +1453,7 @@ Rebirth.start(function () {
     RNG = function () { sd = (sd + 0x6D2B79F5) | 0; var t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     try { I.build(); } catch (e) { console.warn('interior', e); }
     finally { RNG = keepRNG; PROP_NOW = false; }
-    I.cols = colliders.slice(n0); I.group = new T.Group(); mergeStatInto(STAT, I.group); STAT = keepStat;
+    I.cols = colliders.slice(n0); I.group = new T.Group(); mergeStatInto(STAT, I.group, 0, [Math.round(I.cx), Math.round(I.cz)]); STAT = keepStat;
     scene.add(I.group); I.built = true; I.grids = {}; navDirty = true;
   }
   function interiorDrop(I) {
@@ -1970,7 +1978,7 @@ Rebirth.start(function () {
     var am = (best.a0 + best.a1) / 2, bm = (best.b0 + best.b1) / 2;
     return { x: am * best.ux - bm * best.uz, z: am * best.uz + bm * best.ux, len: best.a1 - best.a0, wid: best.b1 - best.b0, ux: best.ux, uz: best.uz, fill: Math.abs(polyArea(p)) / best.area };
   }
-  function segKey(ix, iz) { return (ix + 4096) * 8192 + iz + 4096; }
+  function segKey(ix, iz) { return (ix + 1048576) * 2097152 + iz + 1048576; }   // room for a map thousands of km across
   function osmSegAdd(s) {
     var S = OSMW.S, m = s.hw + 1;
     for (var ix = Math.floor((Math.min(s.ax, s.bx) - m) / S); ix <= Math.floor((Math.max(s.ax, s.bx) + m) / S); ix++)
@@ -2017,11 +2025,12 @@ Rebirth.start(function () {
   function flatMat(c) { var m = new T.MeshLambertMaterial({ color: c }); m.userData.plain = 1; m.userData.flat = 1; return m; }
   var OSM_ROADM, OSM_PAVEM, OSM_PLAZAM;   // made with the ground (they're assigned before this line runs)
   // a flat polygon on the ground, in local space around its centre, with world-scale texture coordinates (tile metres)
+  var UVO = [0, 0];   // where flat textures count from: 0,0 downtown, a tile's corner in a tile (a multiple of every texture's size)
   function flatPoly(p, y, m, tile) {
     var c = polyCentroid(p), pts = p.map(function (q) { return new T.Vector2(q[0], q[1]); });
     if (T.ShapeUtils.isClockWise(pts)) pts.reverse();
     var tris = T.ShapeUtils.triangulateShape(pts, []), pos = [], nor = [], uv = [];
-    tris.forEach(function (tr) { triTo(pos, nor, uv, tr.map(function (k) { var q = pts[k]; return [q.x - c[0], 0, q.y - c[1], q.x / (tile || 4), -q.y / (tile || 4)]; }), 0, 1, 0); });
+    tris.forEach(function (tr) { triTo(pos, nor, uv, tr.map(function (k) { var q = pts[k]; return [q.x - c[0], 0, q.y - c[1], (q.x - UVO[0]) / (tile || 4), -(q.y - UVO[1]) / (tile || 4)]; }), 0, 1, 0); });
     if (!pos.length) return;
     var g = geoOf(pos, nor, uv);
     stat(g, m, c[0], y, c[1]);
@@ -2032,7 +2041,7 @@ Rebirth.start(function () {
       var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz); if (L < 0.05) continue;
       var nx = -dz / L * hw, nz = dx / L * hw, cx = (a[0] + b[0]) / 2, cz = (a[1] + b[1]) / 2, pos = [], uv = [], nor = [];
       var Q = [[a[0] + nx, a[1] + nz], [a[0] - nx, a[1] - nz], [b[0] - nx, b[1] - nz], [b[0] + nx, b[1] + nz]];
-      function V(q) { return [q[0] - cx, 0, q[1] - cz, q[0] / tile, -q[1] / tile]; }
+      function V(q) { return [q[0] - cx, 0, q[1] - cz, (q[0] - UVO[0]) / tile, -(q[1] - UVO[1]) / tile]; }
       triTo(pos, nor, uv, [V(Q[0]), V(Q[1]), V(Q[2])], 0, 1, 0); triTo(pos, nor, uv, [V(Q[0]), V(Q[2]), V(Q[3])], 0, 1, 0);
       if (ends !== false) [a, b].forEach(function (e, ei) { if (ei === 0 && i > 0) return; var N = 10; for (var k = 0; k < N; k++) { var a0 = k / N * 6.283, a1 = (k + 1) / N * 6.283;
         triTo(pos, nor, uv, [V(e), V([e[0] + Math.cos(a0) * hw, e[1] + Math.sin(a0) * hw]), V([e[0] + Math.cos(a1) * hw, e[1] + Math.sin(a1) * hw])], 0, 1, 0); } });
@@ -2063,7 +2072,7 @@ Rebirth.start(function () {
     return { poly: a, x0: x0, x1: x1, z0: z0, z1: z1, h: h };
   }
   function osmChunk(x, z) { var k = Math.floor(x / OSMW.CH) + ',' + Math.floor(z / OSMW.CH), c = OSMW.chunks.get(k); if (!c) OSMW.chunks.set(k, c = { x: Math.floor(x / OSMW.CH) * OSMW.CH, z: Math.floor(z / OSMW.CH) * OSMW.CH, areas: [], roads: [], blds: [] }); return c; }
-  var OSMM = null;
+  var OSMM = null, OSM_DIRTM;   // OSM_DIRTM is made with the ground, before this line runs
   function osmCity() {
     var D = OSM, ROADM = OSM_ROADM, PAVEM = OSM_PAVEM, PLAZAM = OSM_PLAZAM;
     var lawnF = flatMat(0x2c3626), lotLine = flatMat(0x8a8676), railBed = flatMat(0x2c241c), railSteel = flatMat(0x6a625a), waterF = new T.MeshLambertMaterial({ color: 0x14232a }); waterF.userData.flat = 1;
@@ -2219,6 +2228,7 @@ Rebirth.start(function () {
     if (Math.abs(x) > CORE_H || Math.abs(z) > CORE_H) {   // the metro: which side of town, and how far out
       if (Math.abs(x) > WH - BELT - 2 || Math.abs(z) > WH - BELT - 2) return 'The Perimeter';
       var dk = Math.hypot(x, z) / 1000, dir = ['East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest', 'North', 'Northeast'][(Math.round(Math.atan2(z, x) / (Math.PI / 4)) + 8) % 8];
+      if (dk >= 40) return Math.round(dk) + ' km ' + ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][['East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest', 'North', 'Northeast'].indexOf(dir)] + ' of Denver';
       return (dk < 4 ? 'Inner ' : dk < 12 ? '' : 'Outer ') + dir + ' Denver';
     }
     if (CAPITOL && Math.hypot(x - CAPITOL.x, z - CAPITOL.z) < 90) return 'State Capitol';
@@ -2269,7 +2279,7 @@ Rebirth.start(function () {
      300 m tiles (tools/tiles/build_tiles.py makes them from OpenStreetMap). The tiles near any player are fetched and
      built a little at a time (so the frame rate holds), and taken down again once everyone has left. Each tile uses its
      own dice, so every device builds the same tile the same way, whenever and in whatever order it builds it. */
-  var TL = METRO ? { S: METRO.tile, n: Math.round(METRO.world / METRO.tile), base: METRO.base, have: new Set(METRO.tiles), live: new Map(), data: new Map(), getting: 0,
+  var TL = METRO ? { S: METRO.tile, n: Math.round(METRO.world / METRO.tile), base: METRO.base, have: METRO.tiles ? new Set(METRO.tiles) : null, B: METRO.bundle || 0, live: new Map(), data: new Map(), getting: 0, EMPTY: { empty: 1 },
     queue: [], road: 1000000, t: 0, IN: 260, OUT: 520, built: 0, dropped: 0, ms: 0 } : null;
   function tileSeed(tx, tz) { return (Math.imul(tx | 0, 73856093) ^ Math.imul(tz | 0, 19349663) ^ 0x5bd1e995) | 0; }
   function seededRng(sd) { return function () { sd = (sd + 0x6D2B79F5) | 0; var t = Math.imul(sd ^ (sd >>> 15), 1 | sd); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -2291,7 +2301,7 @@ Rebirth.start(function () {
       pts.forEach(function (q, qi) {
         var r = TL.IN, x0 = Math.floor((q[0] - r) / TL.S), x1 = Math.floor((q[0] + r) / TL.S), z0 = Math.floor((q[1] - r) / TL.S), z1 = Math.floor((q[1] + r) / TL.S);
         for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) {
-          var tx = tileWrap(ix), tz = tileWrap(iz), key = tx + ',' + tz; if (!TL.have.has(key)) continue;
+          var tx = tileWrap(ix), tz = tileWrap(iz), key = tx + ',' + tz; if (TL.have && !TL.have.has(key)) continue;
           var d = tileDist(tx, tz, q[0], q[1]) + (qi ? 60 : 0); if (d > r) continue;
           if (!want.has(key) || want.get(key).d > d) want.set(key, { tx: tx, tz: tz, d: d });
         }
@@ -2308,13 +2318,13 @@ Rebirth.start(function () {
       need.forEach(function (w) {
         var key = w.tx + ',' + w.tz, D = TL.data.get(key);
         if (D === undefined && TL.getting < 4) tileFetch(w.tx, w.tz);
-        else if (D && D !== 'wait' && !(D.retry > 0) && !TL.queue.some(function (t) { return t.k === key; })) tileStart(w.tx, w.tz, D);
+        else if (D && D !== 'wait' && D !== TL.EMPTY && !(D.retry > 0) && !TL.queue.some(function (t) { return t.k === key; })) tileStart(w.tx, w.tz, D);
       });
       TL.queue.forEach(function (t) { var w = want.get(t.k); t.d = w ? w.d : 1e9; });
       TL.queue.sort(function (a, b) { return a.d - b.d; });
       TL.queue = TL.queue.filter(function (t) { if (t.d < 1e9) return true; tileAbort(t); return false; });
       // forget tile data that's far away (keeps memory flat on long drives)
-      if (TL.data.size > 90) TL.data.forEach(function (D, key) { if (TL.live.has(key) || want.has(key) || D === 'wait') return; var a = key.split(','); var d = 1e9; pts.forEach(function (q) { d = Math.min(d, tileDist(+a[0], +a[1], q[0], q[1])); }); if (d > TL.OUT * 1.6) TL.data.delete(key); });
+      if (TL.data.size > 400) TL.data.forEach(function (D, key) { if (TL.live.has(key) || want.has(key) || D === 'wait' || (D && D.retry !== undefined)) return; var a = key.split(','); var d = 1e9; pts.forEach(function (q) { d = Math.min(d, tileDist(+a[0], +a[1], q[0], q[1])); }); if (d > TL.OUT * 1.6) TL.data.delete(key); });
       TL.data.forEach(function (D) { if (D && D.retry > 0) D.retry -= 0.4; });
     }
     // build: a few milliseconds a frame (more when the tile is right next to you)
@@ -2326,18 +2336,25 @@ Rebirth.start(function () {
     }
     TL.ms += performance.now() - t0;
   }
+  // one tile (the metro, v1) or a bundle of B x B tiles (v2); a missing file means nothing there (fields, mountains)
   function tileFetch(tx, tz) {
-    var key = tx + ',' + tz; TL.data.set(key, 'wait'); TL.getting++;
-    fetch(TL.base + tx + '_' + tz + '.json').then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
-      .then(function (D) { TL.data.set(key, D); }).catch(function () { TL.data.set(key, { retry: 8 }); setTimeout(function () { if (TL.data.get(key) && TL.data.get(key).retry !== undefined) TL.data.delete(key); }, 8000); })
+    var B = TL.B, keys = [], url;
+    if (B) { var bx = Math.floor(tx / B), bz = Math.floor(tz / B); for (var i = 0; i < B; i++) for (var j = 0; j < B; j++) keys.push((bx * B + i) + ',' + (bz * B + j)); url = TL.base + bx + '/' + bz + '.json.gz'; }
+    else { keys.push(tx + ',' + tz); url = TL.base + tx + '_' + tz + '.json'; }
+    keys = keys.filter(function (k) { return TL.data.get(k) === undefined; }); if (!keys.length) return;
+    keys.forEach(function (k) { TL.data.set(k, 'wait'); }); TL.getting++;
+    fetch(url).then(function (r) { if (r.status === 404) return null; if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (D) { keys.forEach(function (k) { TL.data.set(k, !D ? TL.EMPTY : B ? (D[k] || TL.EMPTY) : D); }); })
+      .catch(function () { keys.forEach(function (k) { TL.data.set(k, { retry: 8 }); }); setTimeout(function () { keys.forEach(function (k) { var D = TL.data.get(k); if (D && D.retry !== undefined) TL.data.delete(k); }); }, 8000); })
       .then(function () { TL.getting--; });
   }
   // run one piece of a tile's build with the tile's own dice, static parts, colliders and scene group
   function tileRun(t, fn, realScene) {
     var kS = STAT, kR = RNG, kP = PROP_NOW, n0 = colliders.length;
+    var kU = UVO; UVO = [t.tx * TL.S, t.tz * TL.S];
     STAT = t.STAT; RNG = t.rng; PROP_NOW = true; if (!realScene) scene.add = function (o) { t.group.add(o); return scene; };
     try { fn(); } catch (e) { console.warn('tile ' + t.k, e); }
-    finally { if (!realScene) delete scene.add; STAT = kS; RNG = kR; PROP_NOW = kP; for (var i = n0; i < colliders.length; i++) t.cols.push(colliders[i]); }
+    finally { UVO = kU; if (!realScene) delete scene.add; STAT = kS; RNG = kR; PROP_NOW = kP; for (var i = n0; i < colliders.length; i++) t.cols.push(colliders[i]); }
   }
   function tileStart(tx, tz, D) {
     var key = tx + ',' + tz, t = { k: key, tx: tx, tz: tz, D: D, STAT: new Map(), group: new T.Group(), cols: [], segs: [], cars: [], ints: [], rng: seededRng(tileSeed(tx, tz)), jobs: [], d: 0, opened: 0 };
@@ -2420,7 +2437,7 @@ Rebirth.start(function () {
       }
     } });
     // last: merge the static parts into a few meshes and show the tile
-    t.jobs.push(function () { mergeStatInto(t.STAT, t.group, GQ.cell); t.STAT = null; });
+    t.jobs.push(function () { mergeStatInto(t.STAT, t.group, GQ.cell, [t.tx * TL.S + TL.S / 2, t.tz * TL.S + TL.S / 2]); t.STAT = null; });
     t.jobs = t.jobs.map(function (j) { return typeof j === 'function' ? function () { tileRun(t, j); } : function () { tileRun(t, j.fn, true); }; });
     TL.queue.push(t);
   }
@@ -3133,7 +3150,7 @@ Rebirth.start(function () {
   /* colliders are found through an 8 m grid; moving cars are checked separately. The grid follows the list:
      new colliders are added as they appear, and a removal rebuilds it */
   var CH = { n: 0, tail: null, cells: new Map(), dyn: [], S: 8 }, CH_NONE = [];
-  function chKey(ix, iz) { return (ix + 4096) * 8192 + iz + 4096; }
+  function chKey(ix, iz) { return (ix + 1048576) * 2097152 + iz + 1048576; }
   function chAdd(c) {
     if (c.car) { CH.dyn.push(c); return; }
     var x0, x1, z0, z1, S = CH.S, m = 2.2;
@@ -5770,7 +5787,7 @@ Rebirth.start(function () {
   var slowT = 0, slowSaid = false;
   function updateLook(dt) {
     sky.position.copy(camera.position);
-    if (METRO) { ground.position.x = Math.round(camera.position.x / 7.5) * 7.5; ground.position.z = Math.round(camera.position.z / 7.5) * 7.5; }
+    if (METRO) { ground.position.x = Math.round(camera.position.x / 7.5) * 7.5; ground.position.z = Math.round(camera.position.z / 7.5) * 7.5; var out = Math.abs(camera.position.x) > CORE_H + 80 || Math.abs(camera.position.z) > CORE_H + 80; if (OSM_DIRTM) ground.material = out ? OSM_DIRTM : OSM_PAVEM; }
     moonDisc.position.copy(camera.position).addScaledVector(MOON_DIR, 70); moonDisc.lookAt(camera.position);
     moon.position.set(P.x + MOON_DIR.x * 80, MOON_DIR.y * 80, P.z + MOON_DIR.z * 80); moon.target.position.set(P.x, 0, P.z); moon.target.updateMatrixWorld();
   }
@@ -5994,7 +6011,7 @@ Rebirth.start(function () {
     NK.rooms[id] = room; return room;
   }
   function nkJoin(name) {
-    if (METRO && !/-metro$/.test(name)) name = name.slice(0, 42) + '-metro';   // the metro is a different map: its own rooms
+    if (METRO) { var sfx = METRO.v === 1 ? '-metro' : '-map' + METRO.world; if (name.slice(-sfx.length) !== sfx) name = name.slice(0, 48 - sfx.length) + sfx; }   // a bigger map is a different world: its own rooms
     NK.roomName = name;
     var made = NK.client.rpc(NK.session, 'room', { name: name }).then(function (res) {
       var id = res && res.payload && (typeof res.payload === 'string' ? JSON.parse(res.payload) : res.payload).id; if (!id) throw new Error('no room');

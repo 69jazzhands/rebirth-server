@@ -2,9 +2,11 @@
 """Rebirth map tiles: turns OpenStreetMap data (a .osm.pbf, e.g. Geofabrik's Colorado extract) into the
 300 m tiles the game streams around players. Map data (c) OpenStreetMap contributors, ODbL.
 
-  python3 build_tiles.py colorado-latest.osm.pbf OUT_DIR
+  python3 build_tiles.py SOURCE.osm.pbf OUT_DIR [REGION]      REGION: metro (63 km, version 1), colorado (default) or us
 
-Writes OUT_DIR/index.json (which tiles exist) and OUT_DIR/<tx>_<tz>.json, one per tile. Coordinates are
+Version 1 (metro) writes OUT_DIR/index.json listing every tile and OUT_DIR/<tx>_<tz>.json. Version 2 (colorado, us) writes
+OUT_DIR/index.json (no list: a missing tile is empty) and bundles of 4 x 4 tiles (1.2 km), gzipped:
+OUT_DIR/<bx>/<bz>.json.gz = {"tx,tz": tile, ...} with bx = floor(tx / 4), bz = floor(tz / 4). Coordinates are
 decimetres from downtown Denver (x east, z south), the same as content/world/denver-osm.js. Downtown itself
 (the 1.8 km square the game always has) is left out, so the tiles fit round it like a frame. At the edge of
 the map a ring road (the Perimeter) is added and nothing else is kept, so the map can wrap round.
@@ -12,21 +14,33 @@ Needs pyosmium (apt install python3-pyosmium, or pip install osmium)."""
 import sys, os, math, json, re, time
 import osmium
 
-VERSION = 1
 LAT0, LON0 = 39.7458, -104.9922          # downtown Denver: the game's (0, 0)
 TILE = 300                               # metres; downtown (CORE) is exactly 6 x 6 tiles
+BUNDLE = 4                               # version 2: tiles per bundle file, each way
 CORE = 900                               # half-size of downtown, which the game builds by itself
-WORLD = 31500                            # half-size of the whole map (63 km across)
 BELT = 14                                # the Perimeter's width on each side of the map's edge
 KX = 111320.0 * math.cos(math.radians(LAT0)); KZ = 111320.0
+# regions: half-size of the (square, wrapping) map in metres, a multiple of TILE. Version 1 is the flat projection the
+# game's downtown uses (fine for 30 km); version 2 is Mercator scaled to Denver, so shapes stay true across a state
+# or a country (sizes drift a little far north or south: +/-5% across Colorado, up to about 17% across the US).
+REGIONS = {'metro': (1, 31500), 'colorado': (2, 350100), 'us': (2, 3000000)}
+REGION = sys.argv[3] if len(sys.argv) > 3 else 'colorado'
+VERSION, WORLD = REGIONS[REGION]
 LIM = WORLD - BELT                       # nothing past this but the Perimeter
 ROADW = {'motorway': 15, 'motorway_link': 7, 'trunk': 14, 'trunk_link': 7, 'primary': 13, 'primary_link': 7, 'secondary': 11, 'secondary_link': 7,
          'tertiary': 9.5, 'tertiary_link': 6, 'residential': 8, 'unclassified': 8, 'living_street': 6.5, 'busway': 7, 'service': 4.5, 'pedestrian': 7}
 SKIPB = {'roof', 'carport', 'construction', 'canopy', 'ruins', 'no'}
 LON_W = LON0 - (WORLD + 200) / KX; LON_E = LON0 + (WORLD + 200) / KX
-LAT_S = LAT0 - (WORLD + 200) / KZ; LAT_N = LAT0 + (WORLD + 200) / KZ
 
-def xz(lon, lat): return ((lon - LON0) * KX, -(lat - LAT0) * KZ)
+def merc(lat): return math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+M0 = merc(LAT0); KM = KX * 180 / math.pi
+def xz(lon, lat):
+    if VERSION == 1: return ((lon - LON0) * KX, -(lat - LAT0) * KZ)
+    return ((lon - LON0) * KX, -(merc(max(-85, min(85, lat))) - M0) * KM)
+def lat_of(z): return math.degrees(2 * math.atan(math.exp(-z / KM + M0)) - math.pi / 2) if VERSION > 1 else LAT0 - z / KZ
+LAT_S = lat_of(WORLD + 200); LAT_N = lat_of(-WORLD - 200)
+if REGION == 'us':   # the lower 48 (Alaska and Hawaii are too far off for one flat map)
+    LAT_N = min(LAT_N, 49.6); LAT_S = max(LAT_S, 24.0); LON_W = max(LON_W, -125.5); LON_E = min(LON_E, -66.5)
 def in_box(lon, lat): return LON_W <= lon <= LON_E and LAT_S <= lat <= LAT_N
 def tkey(x, z): return (math.floor(x / TILE), math.floor(z / TILE))
 def core_tile(tx, tz): return -CORE <= tx * TILE and (tx + 1) * TILE <= CORE and -CORE <= tz * TILE and (tz + 1) * TILE <= CORE
@@ -102,7 +116,8 @@ class Store:
         if self.n >= 250000: self.spill()
     def spill(self):
         for k, L in self.mem.items():
-            with open(os.path.join(self.tmp, '%d_%d.jl' % k), 'a') as f:
+            d = os.path.join(self.tmp, str(k[0])); os.makedirs(d, exist_ok=True)
+            with open(os.path.join(d, '%d.jl' % k[1]), 'a') as f:
                 for cat, item in L: f.write(cat + '\t' + json.dumps(item, separators=(',', ':'), ensure_ascii=False) + '\n')
             self.spilled.add(k)
         self.mem = {}; self.n = 0
@@ -110,10 +125,11 @@ class Store:
         self.spill()
         for k in sorted(self.spilled):
             t = {'roads': [], 'buildings': [], 'areas': [], 'rails': [], 'trees': []}
-            with open(os.path.join(self.tmp, '%d_%d.jl' % k)) as f:
+            fn = os.path.join(self.tmp, str(k[0]), '%d.jl' % k[1])
+            with open(fn) as f:
                 for line in f:
                     cat, s = line.rstrip('\n').split('\t', 1); t[cat].append(json.loads(s))
-            os.remove(os.path.join(self.tmp, '%d_%d.jl' % k))
+            os.remove(fn)
             yield k, t
 
 class H(osmium.SimpleHandler):
@@ -205,22 +221,37 @@ def perimeter(store):
 
 def main():
     src, out = sys.argv[1], sys.argv[2]
+    import gzip, shutil
     tmp = out.rstrip('/') + '.parts'; os.makedirs(out, exist_ok=True)
     S = Store(tmp); h = H(S); t0 = time.time()
     big = os.path.getsize(src) > 150e6
     h.apply_file(src, locations=True, idx=('sparse_file_array,' + tmp + '/nodes.idx') if big else 'flex_mem')
     perimeter(S)
-    keys = []; total = 0
+    keys = []; total = 0; files = 0; col = {}; colx = None
+    def flush_col():   # one column of bundles (same bx) at a time: tiles come sorted by tx
+        nonlocal files
+        for (bx, bz), B in col.items():
+            d = os.path.join(out, str(bx)); os.makedirs(d, exist_ok=True)
+            with gzip.open(os.path.join(d, '%d.json.gz' % bz), 'wt', compresslevel=6) as f: f.write('{' + ','.join('"%s":%s' % kv for kv in B.items()) + '}')
+            files += 1
+        col.clear()
     for k, t in S.tiles():
         if core_tile(*k): continue
         s = json.dumps(t, separators=(',', ':'), ensure_ascii=False); total += len(s)
-        with open(os.path.join(out, '%d_%d.json' % k), 'w') as f: f.write(s)
+        if VERSION == 1:
+            with open(os.path.join(out, '%d_%d.json' % k), 'w') as f: f.write(s)
+        else:
+            bx, bz = k[0] // BUNDLE, k[1] // BUNDLE
+            if colx is not None and bx != colx: flush_col()
+            colx = bx; col.setdefault((bx, bz), {})['%d,%d' % k] = s
         keys.append('%d,%d' % k)
-    idx = {'v': VERSION, 'tile': TILE, 'core': CORE, 'world': WORLD, 'belt': BELT, 'lat0': LAT0, 'lon0': LON0,
-           'built': time.strftime('%Y-%m-%d'), 'src': 'OpenStreetMap contributors (ODbL)', 'tiles': keys}
+    flush_col()
+    idx = {'v': VERSION, 'tile': TILE, 'core': CORE, 'world': WORLD, 'belt': BELT, 'lat0': LAT0, 'lon0': LON0, 'region': REGION,
+           'built': time.strftime('%Y-%m-%d'), 'src': 'OpenStreetMap contributors (ODbL)', 'count': len(keys)}
+    if VERSION > 1: idx['bundle'] = BUNDLE
+    if VERSION == 1: idx['tiles'] = keys
     with open(os.path.join(out, 'index.json'), 'w') as f: json.dump(idx, f, separators=(',', ':'))
-    try: os.rmdir(tmp)
-    except OSError: pass
-    print('tiles', len(keys), 'bytes', total, 'stats', h.stats, 'seconds', round(time.time() - t0))
+    shutil.rmtree(tmp, ignore_errors=True)
+    print('tiles', len(keys), 'files', files, 'bytes', total, 'stats', h.stats, 'seconds', round(time.time() - t0))
 
 if __name__ == '__main__': main()
