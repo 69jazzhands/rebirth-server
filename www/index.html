@@ -318,7 +318,7 @@
   <p>Night has fallen on Denver. Fight the dead, loot, rescue survivors, and build a settlement. Tap a heading below to read how it works.</p>
   <details><summary>Searching for loot</summary><p>Every floor of a building has loot lying around, and what you find depends on the room: ammo in police armories, medkits in clinics and bathrooms, food in kitchens, vehicle parts in garages. Fridges, cabinets, lockers, desks, crates, counters, shelves, ovens, vending machines and workbenches can be searched: walk up to one and press E (or USE, or the A button). Searching takes a couple of seconds and makes a little noise (less when crouching), and taking damage or walking away stops it. A searched container is empty for about 15 minutes.</p></details>
   <details><summary>Buildings with floors</summary><p>About a hundred of downtown's real buildings can be entered: homes, offices, shops, clinics, police stations, garages, hotels, diners, churches and libraries, each with its own kind of rooms. Most have two to four floors joined by a stairwell (take the stairs at the landing; the floor you're on decides who can see and reach you). Zombies hear you through the floors and will find the stairs. The rooms are only built while someone is nearby, so the city stays light enough for phones.</p></details>
-  <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). The world still wraps around at its edges.</p></details>
+  <details><summary>The map</summary><p>The city is real downtown Denver, about 1.8 km across: every street, building outline and height comes from OpenStreetMap, from Union Station to the State Capitol and Civic Center Park. Map data &copy; OpenStreetMap contributors, available under the Open Database License (openstreetmap.org/copyright). The world still wraps around at its edges: a ring road, the Perimeter, runs all the way round, so driving off one edge brings you back on the Perimeter at the opposite edge.</p></details>
   <details><summary>Art credits</summary><p>Full graphics use free CC0 (public-domain) scans found through BlenderKit: Asphalt and Junked Tire by PBRPX; Concrete Pavement, Red Bricks 02, Concrete Wall 009, Dirty Tiles, Rusty Metal 05, Cobblestone Street Night, Barrel 02, Trashbag and Metal Trash Can by Poly Haven; Nostalgic Damaged Wall Paint by Dmitriy Makarov; Lowpoly concrete barriers by SPLEEN.VISION Adam; EUR-Pallet by LensError Error. Characters and zombies: built with MakeHuman / MPFB and its CC0 asset packs (skins, clothes, hair), turned into zombies for Rebirth. Engine: three.js (MIT); texture compression: Basis Universal (Apache 2.0).</p></details>
   <details id="helpTouch"><summary>Touch controls (phone and tablet)</summary><p>Tap the round button at the top right for the menu wheel (inventory, skills, base, camera, flashlight and the game menu); you can also hold it, slide to an option and let go. The INTERACT button appears when there is something to use: a car, the trader, a forge or your settlement. Move with the joystick in the bottom-left corner; push it all the way out to sprint. CROUCH, next to the joystick, keeps you quiet and low. Drag anywhere else to look. FIRE shoots exactly where the dot points; headshots do double damage. To aim down the sights, double-tap the right half of the screen or tap AIM: the view zooms in, shots are tighter and you move slower. Do it again to stop aiming. RELOAD reloads before the magazine runs dry. With a melee weapon in hand, FIRE swings it at whatever is in front of you. The buttons next to FIRE switch guns and use a medkit. The top-right buttons switch the camera view and the flashlight and open SKILLS, BASE and INVENTORY. Your health bar floats above you in third person and sits under the map in first person. The city wraps around: walk or drive off one edge and you come back in on the other side. While any menu is open (inventory, trunk, trader, forge, skills, base or the game menu) a green bubble protects you: zombies already within 14 m disappear and come back 36 to 52 m away, nothing can hurt you, and any that come close are pushed out, until 1.5 seconds after you close it.</p></details>
   <details id="helpPad"><summary id="helpPadT">Controller</summary><p id="helpPadP">Xbox, PlayStation and most Bluetooth or USB controllers work. Left stick: move, or steer in a car. Left stick click: sprint. D-pad down: crouch (builds a wall at your base). Right stick: look. Right trigger: fire, or gas in a car. Left trigger: aim down the sights (hold), or brake and reverse in a car. Right stick click: reload. A / Cross: drive, exit, repair or trade. B / Circle: medkit. X / Square: switch gun. Y / Triangle: camera view. LB: turret. RB: trap. D-pad up: flashlight. D-pad down: wall. D-pad left: base. View/Share: inventory. Start/Options: menu. D-pad right or Menu/Options: skills. In menus, the D-pad or left stick moves between buttons, A presses, B closes, and the right stick scrolls.</p></details>
@@ -719,6 +719,50 @@ Rebirth.start(function () {
   /* ---------- city ---------- */
   /* world size: real downtown Denver (1.8 km) from the map data, or the old 10 x 10 block city with ?grid=1; the map wraps around like Pac-Man (leave one edge, come back on the other) */
   var OSM = (Rebirth.content.osm && !/[?&]grid=1/.test(location.search)) ? Rebirth.content.osm : null;   // real Denver (content/world/denver-osm.js)
+  /* The map wraps, but real Denver doesn't: the city is cut off at the edge and glued to the far side, where the streets don't line up.
+     So a ring road (the Perimeter) runs all the way round the edge: no buildings, trees or other streets reach into it, and driving
+     across the edge just keeps you on the Perimeter. BELT is its width on each side of the edge (metres). */
+  var BELT = 14;
+  if (OSM) OSM = (function (D) {
+    var L = (D.wh - BELT) * 10, E = L + 25;   // dm: nothing past L; streets run 2.5 m onto the Perimeter so they join it
+    function inside(x, z, m) { return Math.abs(x) <= m && Math.abs(z) <= m; }
+    function clipLine(a, m) {   // a polyline [x,z,x,z...] cut to the box |x|,|z| <= m: returns the pieces inside
+      var out = [], cur = [];
+      for (var i = 0; i + 3 < a.length; i += 2) {
+        var x0 = a[i], z0 = a[i + 1], x1 = a[i + 2], z1 = a[i + 3], t0 = 0, t1 = 1, dx = x1 - x0, dz = z1 - z0, ok = true;
+        [[-dx, x0 + m], [dx, m - x0], [-dz, z0 + m], [dz, m - z0]].forEach(function (pq) { if (!ok) return; var p = pq[0], q = pq[1];
+          if (p === 0) { if (q < 0) ok = false; } else { var r = q / p; if (p < 0) { if (r > t1) ok = false; else if (r > t0) t0 = r; } else { if (r < t0) ok = false; else if (r < t1) t1 = r; } } });
+        if (!ok) { if (cur.length >= 4) out.push(cur); cur = []; continue; }
+        var ax = Math.round(x0 + dx * t0), az = Math.round(z0 + dz * t0), bx = Math.round(x0 + dx * t1), bz = Math.round(z0 + dz * t1);
+        if (!cur.length) cur.push(ax, az); else if (t0 > 0) { if (cur.length >= 4) out.push(cur); cur = [ax, az]; }
+        cur.push(bx, bz); if (t1 < 1) { if (cur.length >= 4) out.push(cur); cur = []; }
+      }
+      if (cur.length >= 4) out.push(cur);
+      return out;
+    }
+    function clipPoly(a, m) {   // a polygon cut to the same box (Sutherland-Hodgman)
+      var P = []; for (var i = 0; i < a.length; i += 2) P.push([a[i], a[i + 1]]);
+      [[0, 1], [0, -1], [1, 1], [1, -1]].forEach(function (e) {
+        var k = e[0], sg = e[1], In = function (q) { return q[k] * sg <= m; }, Q = [];
+        for (var i = 0; i < P.length; i++) { var A = P[i], B = P[(i + 1) % P.length];
+          if (In(B)) { if (!In(A)) Q.push(cut(A, B)); Q.push(B); } else if (In(A)) Q.push(cut(A, B)); }
+        function cut(A, B) { var t = (sg * m - A[k]) / (B[k] - A[k]); return [Math.round(A[0] + (B[0] - A[0]) * t), Math.round(A[1] + (B[1] - A[1]) * t)]; }
+        P = Q;
+      });
+      var o = []; P.forEach(function (q) { o.push(q[0], q[1]); }); return o;
+    }
+    var N = {}; for (var k in D) N[k] = D[k];
+    N.buildings = D.buildings.filter(function (b) { for (var i = 0; i < b.p.length; i += 2) if (!inside(b.p[i], b.p[i + 1], L)) return false; return true; });
+    N.trees = (D.trees || []).filter(function (t) { return inside(t[0], t[1], L - 10); });
+    N.roads = []; D.roads.forEach(function (r) { clipLine(r.p, E).forEach(function (p) { var c = {}; for (var k2 in r) c[k2] = r[k2]; c.p = p; N.roads.push(c); }); });
+    N.rails = []; (D.rails || []).forEach(function (rl) { clipLine(rl, L).forEach(function (p) { N.rails.push(p); }); });
+    N.areas = []; (D.areas || []).forEach(function (a) {
+      var c = {}; for (var k3 in a) c[k3] = a[k3];
+      if (a.l) { clipLine(a.l, L).forEach(function (p) { var c2 = {}; for (var k4 in c) c2[k4] = c[k4]; c2.l = p; N.areas.push(c2); }); return; }
+      c.p = clipPoly(a.p, L); if (c.p.length >= 6) N.areas.push(c);
+    });
+    return N;
+  })(OSM);
   var WH = OSM ? OSM.wh : 120, WS = WH * 2;
   function wrapC(v) { return v >= WH ? v - WS : v < -WH ? v + WS : v; }
   function wrapP(o) { if (o.x >= WH || o.x < -WH) o.x = wrapC(o.x); if (o.z >= WH || o.z < -WH) o.z = wrapC(o.z); }
@@ -2018,6 +2062,22 @@ Rebirth.start(function () {
       }
       if (r.n) (OSMW.named[r.n] = OSMW.named[r.n] || []).push(p);
     });
+    // the Perimeter: a ring road round the edge of the map, so crossing the edge stays on one road
+    (function () {
+      var W = WH, h = BELT / 2, ri = D.roads.length, i = 0;
+      [[[W - h, -W], [W - h, W]], [[-W + h, -W], [-W + h, W]], [[-W, W - h], [W, W - h]], [[-W, -W + h], [W, -W + h]]].forEach(function (p) {
+        var pp = []; for (var t0 = 0; t0 <= 60; t0++) pp.push([p[0][0] + (p[1][0] - p[0][0]) * t0 / 60, p[0][1] + (p[1][1] - p[0][1]) * t0 / 60]); flatStrip(pp, h, 0.024, ROADM, 3.75);   // 30 m pieces, so each is drawn only when near
+        OSMW.roads.push({ p: p, hw: h, c: 'primary', n: 'Perimeter Road', o: 0 });
+        var s = { ax: p[0][0], az: p[0][1], bx: p[1][0], bz: p[1][1], hw: h, road: ri + i, n: 'Perimeter Road', cls: 'primary', drive: true, len: W * 2 };
+        OSMW.segs.push(s); osmSegAdd(s);
+        for (var t = -W; t < W; t += OSMW.CH) { var mx = p[0][0] === p[1][0] ? p[0][0] : t + OSMW.CH / 2, mz = p[0][0] === p[1][0] ? t + OSMW.CH / 2 : p[0][1]; osmChunk(mx, mz).roads.push(s); }
+        i++;
+      });
+      // a double yellow line right on the edge (half on each side), and white edge lines where the Perimeter meets the city
+      function line(m, c, w) { for (var t = -W + 15; t < W; t += 30) { stat(planeGeo, m, c, 0.032, t, -Math.PI / 2, 0, Math.PI / 2, 30, w, 1); stat(planeGeo, m, t, 0.032, c, -Math.PI / 2, 0, 0, 30, w, 1); } }
+      [W - 0.14, -W + 0.14].forEach(function (c) { line(yellowM, c, 0.1); });
+      [W - BELT + 0.3, -W + BELT - 0.3].forEach(function (c) { line(whiteM, c, 0.12); });
+    })();
     function avgX(n) { var s = 0, k = 0; (OSMW.named[n] || []).forEach(function (p) { p.forEach(function (q) { s += q[0]; k++; }); }); return k ? s / k : 0; }
     function avgZ(n) { var s = 0, k = 0; (OSMW.named[n] || []).forEach(function (p) { p.forEach(function (q) { s += q[1]; k++; }); }); return k ? s / k : 0; }
     OSMW.broadway = avgX('North Broadway') || 400; OSMW.colfax = avgZ('East Colfax Avenue') || 620;
