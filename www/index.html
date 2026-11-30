@@ -3230,7 +3230,7 @@ Rebirth.start(function () {
   }
   function collideOne(p, r, c) {
     if (c.slab) return;   // floors and ceilings stop bullets and the camera, never your feet
-    var py = p.y || 0;
+    var py = p.y !== undefined ? p.y : COL_GY;   // a probe with no height (a car's bumper) stands on the ground, not at sea-level zero
     if (c.y0 !== undefined && py + 1.0 < c.y0) return;   // it's above you (a floor up, a lintel, a ceiling)
     if (py + 0.25 > c.h) return;                         // you're above it (standing on the floor over it)
     if (c.poly) {
@@ -3259,7 +3259,9 @@ Rebirth.start(function () {
     if (d2 > 1e-8) { var dd = Math.sqrt(d2); p.x = nx + dx / dd * r; p.z = nz + dz / dd * r; }
     else { var l = p.x - c.x0, rr = c.x1 - p.x, t = p.z - c.z0, b = c.z1 - p.z, m = Math.min(l, rr, t, b); if (m === l) p.x = c.x0 - r; else if (m === rr) p.x = c.x1 + r; else if (m === t) p.z = c.z0 - r; else p.z = c.z1 + r; }
   }
+  var COL_GY = 0;
   function collide(p, r, skip) {
+    if (p.y === undefined) COL_GY = groundY(p.x, p.z);
     var L = chAt(p.x, p.z), i, c;
     for (i = 0; i < L.length; i++) { c = L[i]; if (c === skip) continue; collideOne(p, r, c); }
     for (i = 0; i < CH.dyn.length; i++) { c = CH.dyn[i]; if (c === skip) continue; collideOne(p, r, c); }
