@@ -5263,7 +5263,7 @@ Rebirth.start(function () {
         camera.lookAt(camera.position.x + fx * 10, camera.position.y - 0.9, camera.position.z + fz * 10);
       } else {
         var back = 7.2;
-        camera.position.set(c.x - cyw * back, c.y + 3.1, c.z - czw * back);
+        var ccx = c.x - cyw * back, ccz = c.z - czw * back; camera.position.set(ccx, Math.max(c.y + 3.1, groundY(ccx, ccz) + 1.2), ccz);   // stays above a hill behind the car
         camera.lookAt(c.x + cyw * 4, c.y + 1.0, c.z + czw * 4);
       }
       flash.position.set(c.x + fx * (c.len / 2), c.y + 0.85, c.z + fz * (c.len / 2));
@@ -5293,10 +5293,11 @@ Rebirth.start(function () {
       var best = dist;
       for (var k = 1; k <= 12; k++) {
         var t = dist * k / 12, px = tx - ad.x * t + sideX * k / 12, py = ty - ad.y * t, pz = tz - ad.z * t + sideZ * k / 12;
-        if (blocked(px, py, pz) || py < 0.3) { best = Math.max(0.6, t - dist / 12); break; }
+        if (blocked(px, py, pz) || py < groundY(px, pz) + 0.3) { best = Math.max(0.6, t - dist / 12); break; }   // walls, and the ground (hills)
       }
       var f = best / dist;
-      camera.position.set(tx - ad.x * best + sideX * f, Math.max(0.4, ty - ad.y * best + 0.15), tz - ad.z * best + sideZ * f);
+      var cpx = tx - ad.x * best + sideX * f, cpz = tz - ad.z * best + sideZ * f;
+      camera.position.set(cpx, Math.max(groundY(cpx, cpz) + 0.4, ty - ad.y * best + 0.15), cpz);
       camera.lookAt(tx + ad.x * 6 + sideX * 0.4, ty + ad.y * 6, tz + ad.z * 6 + sideZ * 0.4);
     }
     if (shakeT > 0) { camera.rotateZ((Math.random() - 0.5) * shakeT * 0.06); camera.rotateX((Math.random() - 0.5) * shakeT * 0.04); }
